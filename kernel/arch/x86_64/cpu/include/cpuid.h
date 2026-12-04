@@ -1,0 +1,25 @@
+
+#pragma once
+
+#include <stdint.h>
+
+typedef struct {
+    uint32_t eax;
+    uint32_t ebx;
+    uint32_t ecx;
+    uint32_t edx;
+
+} cpuid_regs_t;
+
+
+#define CPUID_INFO_VENDOR 0
+#define CPUID_INFO_HYPERVISOR 4
+#define CPUID_INFO_EXTENDED 7
+
+
+extern uint32_t cpuidDetectSupport(void);
+
+char *cpuidGetCpuBrandString(void);
+int cpuidIsHypervisor(void);
+char *cpuidGetHypervisorString(void);
+int cpuidInit(void);

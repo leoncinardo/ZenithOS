@@ -1,0 +1,11 @@
+
+kernel/limine/limine-protocol/
+kernel/graphics/include/nanoprintf.h
+
+kernel/build/
+limine-binary/
+edk2-ovmf-bins/
+
+*tar.gz
+*.iso
+*.hdd

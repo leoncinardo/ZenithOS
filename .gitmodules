@@ -1,0 +1,6 @@
+[submodule "kernel/freestnd-c-hdrs-0bsd"]
+	path = kernel/freestnd-c-hdrs-0bsd
+	url = https://github.com/osdev0/freestanding-c-hdrs
+[submodule "kernel/freestanding-lgrt"]
+	path = kernel/freestanding-lgrt
+	url = https://github.com/osdev0/freestanding-lgrt
