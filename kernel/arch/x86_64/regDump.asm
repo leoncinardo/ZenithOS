@@ -12,14 +12,14 @@ EXTERN __dumpRegisters
 
 GLOBAL dumpRegisters
 dumpRegisters:
-    pushfq
     pushall
     cld
 
     mov rdi, rsp ; First argument
+    sub rsp, 8
     call __dumpRegisters
+    add rsp, 8
 
     popall
-    popfq
 
     ret

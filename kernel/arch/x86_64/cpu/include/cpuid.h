@@ -22,4 +22,4 @@ extern uint32_t cpuidDetectSupport(void);
 char *cpuidGetCpuBrandString(void);
 int cpuidIsHypervisor(void);
 char *cpuidGetHypervisorString(void);
-int cpuidInit(void);
+void cpuidInit(void);

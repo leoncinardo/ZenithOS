@@ -42,8 +42,8 @@ static const char *isrExceptionsNames[] = {
 
 
 [[gnu::naked]] void isrExceptionHandler(intStackFrameException_t *stackFrame) {
-    kPrintf("\n\n\x1b[31m -- // KERNEL PANIC \\\\ --\x1b[37m\n");
-    kPrintf("\x1b[31m%s\x1b[37m\n", isrExceptionsNames[stackFrame->intIndex]);
+    kPrintf("\n\n\x1b[31m -- // KERNEL PANIC \\\\ --\n");
+    kPrintf("%s\x1b[37m\n", isrExceptionsNames[stackFrame->intIndex]);
 
     kPrintf("Index: %llu  Error code: %llu\n\n",
         stackFrame->intIndex, stackFrame->errorCode);

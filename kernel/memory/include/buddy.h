@@ -12,14 +12,14 @@
 #define PAGE_SIZE(order) (1ULL << (PAGE_SIZE_EXP + (order)))
 #define PAGES_IN_BLOCK(order) (1ULL << (order))
 
-#define PAGE_FLAGS_FREE 1
+#define PAGE_FLAGS_VALID 1U << 0
+#define PAGE_FLAGS_FREE 1U << 1
 
-#define ZONE_COUNT 4
+#define ZONE_COUNT 3
 
 /* *NOTE: it's important for the buddys logic that zones are defined
 in order of size of memory covered. */
 enum zoneType {
-    ZONE_RESERVED = 0,
     ZONE_DMA,
     ZONE_DMA32,
     ZONE_NORMAL
@@ -29,7 +29,9 @@ enum zoneType {
 
 /*
  *FLAGS:
- bit 0: 1 = usable, 0 = unusable
+    bit 0: 0 = invalid, 1 = valid
+    bit 1: 0 = used, 1 = free
+    bit 2: 0 = normal, 1 = head of an allocated block
 */
 typedef struct page {
     uint32_t position; // Order(bits 0..15) and zone(bits 16..31)
@@ -62,4 +64,4 @@ struct zone {
 
 
 page_t *allocPage(const uint32_t order);
-int buddyInit(void);
+void buddyInit(void);

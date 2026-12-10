@@ -12,7 +12,7 @@ All blocks are refered to as pages.
 When adding a block to a free list a LIFO policy is used, meaning
 the memory associated to that block has a higher probability of being in cache.
 
-Every page by default is put into ZONE_RESERVED, so any page that is not meant
+Every page by default is set as invalid, so any page that is not meant
 to be allocated/deallocated will not be.
 
 TODO:
@@ -42,7 +42,6 @@ static const struct {
     uint64_t end;
 
 } zoneDef[] = {
-    {"ZONE_RESERVED", ZONE_RESERVED, 0},
     {"ZONE_DMA",      ZONE_DMA,      SIZE_16MB},
     {"ZONE_DMA32",    ZONE_DMA32,    SIZE_4GB},
     {"ZONE_NORMAL",   ZONE_NORMAL,   UINT64_MAX}
@@ -145,11 +144,15 @@ static inline void decFreeListCount(const uint32_t order, const uint32_t zone) {
 
 
 static inline void setPageAsUsable(page_t *page) {
-    page->flags |= PAGE_FLAGS_FREE;
+    page->flags |= (PAGE_FLAGS_VALID | PAGE_FLAGS_FREE);
 }
 
 static inline void setPageAsUsed(page_t *page) {
     page->flags &= ~PAGE_FLAGS_FREE;
+}
+
+static inline void clearPageFlags(page_t *page, const uint32_t flags) {
+    page->flags &= ~flags;
 }
 
 
@@ -275,7 +278,9 @@ page_t *allocPage(const uint32_t order) {
 
     const uint32_t requestedPages = PAGES_IN_BLOCK(order);
 
-    for (uint32_t currZone = ZONE_COUNT; currZone > ZONE_RESERVED; currZone--) {
+    // Reserve all pages in ZONE_DMA. If a page in that zone is needed it
+    // must be requested directly
+    for (uint32_t currZone = ZONE_COUNT; currZone > ZONE_DMA; --currZone) {
         if (buddy.zones[currZone].pageCount < requestedPages) continue;
         page_t *newPage = zoneAllocPage(currZone, order);
 
@@ -292,8 +297,9 @@ void freePage(const uint64_t addr) {
     uint32_t currOrder = getPageOrder(page);
     const uint32_t currZone = getPageZone(page);
 
-    // Can't free an already free block, or an invalid one
-    if (UNLIKELY(currZone == ZONE_RESERVED || page->flags & PAGE_FLAGS_FREE)) return;
+    // Can't free an already free block or an invalid one
+    if (UNLIKELY((page->flags & (PAGE_FLAGS_VALID | PAGE_FLAGS_FREE))
+    != (PAGE_FLAGS_VALID | PAGE_FLAGS_FREE))) return;
 
     buddy.zones[currZone].pageCount += PAGES_IN_BLOCK(currOrder);
 
@@ -317,6 +323,10 @@ void freePage(const uint64_t addr) {
         // lower one has the bit corresponding to currOrder position set to 0
         pfn &= ~(1U << currOrder);
         page = getPageFromPfn(pfn);
+
+        // Update the block with the higher pfn, so only head pages are set
+        // as valid AND usable, to keep things consistent
+        clearPageFlags(getPageFromPfn(pfn + PAGES_IN_BLOCK(currOrder)), (PAGE_FLAGS_VALID | PAGE_FLAGS_FREE));
     }
 
     // Update block
@@ -355,6 +365,8 @@ void addRegionToZone(const uint32_t zone, uint64_t regionStart, uint64_t regionE
 
         page_t *page = getPageFromPfn(pfn);
         freeListPushHead(page, order, zone);
+
+        // Imagine having to update every single physical pages flags.
         
         buddy.zones[zone].pageCount += PAGES_IN_BLOCK(order);
         regionStart += PAGE_SIZE(order);
@@ -387,6 +399,8 @@ static void addRegionToZoneEarly(const uint32_t zone, uint64_t regionStart, cons
 
         page_t *page = getPageFromPfn(pfn);
         freeListPushHead(page, order, zone);
+
+        // Imagine having to update every single physical pages flags.
         
         buddy.zones[zone].pageCount += PAGES_IN_BLOCK(order);
         regionStart += PAGE_SIZE(order);
@@ -394,7 +408,7 @@ static void addRegionToZoneEarly(const uint32_t zone, uint64_t regionStart, cons
 }
 
 
-int buddyInit(void) {
+void buddyInit(void) {
     const uint64_t entryCount = limineMemmapRequest.response->entry_count;
     struct limine_memmap_entry **memmapEntries = limineMemmapRequest.response->entries;
 
@@ -461,6 +475,4 @@ int buddyInit(void) {
 
     kPrintf("\t > Zones <\n");
     for (uint32_t i = ZONE_DMA; i < ZONE_COUNT; i++) kPrintf("\t | %s: page count = %d\n", buddy.zones[i].name, buddy.zones[i].pageCount);
-
-    return 0;
 }

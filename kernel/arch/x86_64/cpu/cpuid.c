@@ -137,7 +137,7 @@ static void cpuidSetup(void) {
 }
 
 
-int cpuidInit(void) {
+void cpuidInit(void) {
     ASSERT(UNLIKELY(cpuidDetectSupport()));
 
     cpuidSetup();
@@ -164,6 +164,4 @@ int cpuidInit(void) {
     getVendorInfo();
     getHypervisorInfo();
     getCpuBrandString();
-
-    return 0;
 }

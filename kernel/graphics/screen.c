@@ -2,12 +2,13 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdarg.h>
-#include <stdbool.h>
-#include <limine/include/limineRequests.h>
+
 #include <graphics/include/screen.h>
-#include <graphics/include/font.h>
-#include <include/string.h>
 #include <graphics/include/print.h>
+#include <graphics/include/font.h>
+#include <arch/x86_64/include/specifics.h>
+#include <limine/include/limineRequests.h>
+#include <include/string.h>
 
 #define NANOPRINTF_IMPLEMENTATION
 #include <graphics/include/nanoprintf.h>
@@ -215,8 +216,9 @@ void screenPaintBackground(const uint32_t colour) {
     }
 }
 
-int screenInit(void) {
-    if (limineFramebufferRequest.response == NULL || limineFramebufferRequest.response->framebuffer_count < 1) return 1;
+void screenInit(void) {
+    if (!limineFramebufferRequest.response ||
+        limineFramebufferRequest.response->framebuffer_count < 1) archHalt();
 
     // We want a framebuffer with 32 bpp
     for (size_t i = 0; i < limineFramebufferRequest.response->framebuffer_count; i++) {
@@ -232,7 +234,7 @@ int screenInit(void) {
         break;
     }
 
-    if (bufferCtx.framebuffer == NULL) return 1;
+    if (!bufferCtx.framebuffer) archHalt();
 
     fontInfo.bitmap = font8x16.bitmap;
     fontInfo.width = font8x16.width;
@@ -240,6 +242,4 @@ int screenInit(void) {
     backgroundColour = DEF_BACKGROUND_COLOUR;
     foregroundColour = DEF_TEXT_COLOUR;
     accentColour = DEF_ACCENT_COLOUR;
-
-    return 0;
 }

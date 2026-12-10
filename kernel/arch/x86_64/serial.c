@@ -1,7 +1,7 @@
 
 #include <stdint.h>
 #include <arch/x86_64/include/ioPorts.h>
-#include <drivers/include/serial.h>
+#include <arch/x86_64/include/serial.h>
 
 
 uint8_t serialRead(void) {
