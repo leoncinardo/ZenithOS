@@ -42,16 +42,30 @@ static const char *isrExceptionsNames[] = {
 
 
 [[gnu::naked]] void isrExceptionHandler(intStackFrameException_t *stackFrame) {
-    kPrintf("\n\x1b[31m%s\x1b[37m\n", isrExceptionsNames[stackFrame->intIndex]);
-    kPrintf("Index: %u  Error code: %u\n\n", stackFrame->intIndex, stackFrame->errorCode);
-    kPrintf("RIP: %#018x  CS:  %#018x  RFL: %#018x\n", stackFrame->rip, stackFrame->cs, stackFrame->cpuFlags);
-    kPrintf("RBP: %#018x  RSP: %#018x  SS:  %#018x\n\n", stackFrame->rbp, stackFrame->rsp, stackFrame->ss);
+    kPrintf("\n\n\x1b[31m -- // KERNEL PANIC \\\\ --\x1b[37m\n");
+    kPrintf("\x1b[31m%s\x1b[37m\n", isrExceptionsNames[stackFrame->intIndex]);
+
+    kPrintf("Index: %llu  Error code: %llu\n\n",
+        stackFrame->intIndex, stackFrame->errorCode);
+
+    kPrintf("RIP: %#018llx  CS:  %#018llx  RFL: %#018llx\n",
+        stackFrame->rip, stackFrame->cs, stackFrame->cpuFlags);
+
+    kPrintf("RBP: %#018llx  RSP: %#018llx  SS:  %#018llx\n\n",
+        stackFrame->rbp, stackFrame->rsp, stackFrame->ss);
 
     // General purpose registers
-    kPrintf("RAX: %#018x  RBX: %#018x  RCX: %#018x   RDX: %#018x\n", stackFrame->rax, stackFrame->rbx, stackFrame->rcx, stackFrame->rdx);
-    kPrintf("RSI: %#018x  RDI: %#018x  R8:  %#018x   R9:  %#018x\n", stackFrame->rsi, stackFrame->rdi, stackFrame->r8, stackFrame->r9);
-    kPrintf("R10: %#018x  R11: %#018x  R12: %#018x\n", stackFrame->r10, stackFrame->r11, stackFrame->r12);
-    kPrintf("R13: %#018x  R14: %#018x  R15: %#018x", stackFrame->r13, stackFrame->r14, stackFrame->r15);
+    kPrintf("RAX: %#018llx  RBX: %#018llx  RCX: %#018llx   RDX: %#018llx\n",
+        stackFrame->rax, stackFrame->rbx, stackFrame->rcx, stackFrame->rdx);
+
+    kPrintf("RSI: %#018llx  RDI: %#018llx  R8:  %#018llx   R9:  %#018llx\n",
+        stackFrame->rsi, stackFrame->rdi, stackFrame->r8, stackFrame->r9);
+
+    kPrintf("R10: %#018llx  R11: %#018llx  R12: %#018llx\n",
+        stackFrame->r10, stackFrame->r11, stackFrame->r12);
+
+    kPrintf("R13: %#018llx  R14: %#018llx  R15: %#018llx",
+        stackFrame->r13, stackFrame->r14, stackFrame->r15);
 
     asm volatile("cli");
     for (;;) asm volatile("hlt");

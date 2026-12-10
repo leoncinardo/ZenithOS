@@ -12,6 +12,9 @@ All blocks are refered to as pages.
 When adding a block to a free list a LIFO policy is used, meaning
 the memory associated to that block has a higher probability of being in cache.
 
+Every page by default is put into ZONE_RESERVED, so any page that is not meant
+to be allocated/deallocated will not be.
+
 TODO:
     - write better code??
  
@@ -25,8 +28,9 @@ TODO:
 #include <memory/include/memMap.h>
 #include <limine.h>
 #include <limine/include/limineRequests.h>
-#include <include/string.h>
+#include <include/assert.h>
 #include <include/utils.h>
+#include <include/string.h>
 #include <graphics/include/print.h>
 
 
@@ -38,9 +42,10 @@ static const struct {
     uint64_t end;
 
 } zoneDef[] = {
-    {"ZONE_DMA",    ZONE_DMA,    SIZE_16MB},
-    {"ZONE_DMA32",  ZONE_DMA32,  SIZE_4GB},
-    {"ZONE_NORMAL", ZONE_NORMAL, UINT64_MAX}
+    {"ZONE_RESERVED", ZONE_RESERVED, 0},
+    {"ZONE_DMA",      ZONE_DMA,      SIZE_16MB},
+    {"ZONE_DMA32",    ZONE_DMA32,    SIZE_4GB},
+    {"ZONE_NORMAL",   ZONE_NORMAL,   UINT64_MAX}
 
 };
 
@@ -269,11 +274,8 @@ page_t *allocPage(const uint32_t order) {
     if (UNLIKELY(order >= MAX_ORDER)) return NULL;
 
     const uint32_t requestedPages = PAGES_IN_BLOCK(order);
-    uint32_t currZone = ZONE_COUNT;
 
-    while (currZone) {
-        currZone--;
-
+    for (uint32_t currZone = ZONE_COUNT; currZone > ZONE_RESERVED; currZone--) {
         if (buddy.zones[currZone].pageCount < requestedPages) continue;
         page_t *newPage = zoneAllocPage(currZone, order);
 
@@ -290,8 +292,8 @@ void freePage(const uint64_t addr) {
     uint32_t currOrder = getPageOrder(page);
     const uint32_t currZone = getPageZone(page);
 
-    // Can't free an already free block
-    if (page->flags & PAGE_FLAGS_FREE) return;
+    // Can't free an already free block, or an invalid one
+    if (UNLIKELY(currZone == ZONE_RESERVED || page->flags & PAGE_FLAGS_FREE)) return;
 
     buddy.zones[currZone].pageCount += PAGES_IN_BLOCK(currOrder);
 
@@ -405,7 +407,7 @@ int buddyInit(void) {
 
     // Let's allocate the array
     for (uint64_t i = 0; i < entryCount; i++) {
-		if (memmapEntries[i]->type != LIMINE_MEMMAP_USABLE) continue;
+        if (memmapEntries[i]->type != LIMINE_MEMMAP_USABLE) continue;
         if (memmapEntries[i]->length < pfArraySize) continue;
 
         pfArrayBase = memmapEntries[i]->base;
@@ -414,13 +416,10 @@ int buddyInit(void) {
         break;
     }
 
-    if (!pfArray) {
-        kPrintf(KLOG_ERROR "could not find a region big enough to allocate buddy allocator's page frame array!\n");
-        return 1;
-    }
+    ASSERT(pfArray);
 
     uint64_t start = 0;
-    for (uint32_t i = 0; i < ZONE_COUNT; i++) {
+    for (uint32_t i = ZONE_DMA; i < ZONE_COUNT; i++) {
         buddy.zones[i].name = zoneDef[i].name;
         buddy.zones[i].zoneType = zoneDef[i].type;
         buddy.zones[i].startPfn = start >> PAGE_SIZE_EXP;
@@ -438,14 +437,14 @@ int buddyInit(void) {
         if (memmapEntries[i]->type != LIMINE_MEMMAP_USABLE) continue;
 
         uint64_t currAddr = ALIGN_UP(memmapEntries[i]->base, MEM_PAGE_SIZE);
-        const uint64_t entryEnd = ALIGN_DOWN(currAddr + memmapEntries[i]->length, MEM_PAGE_SIZE);
+        const uint64_t entryEnd = ALIGN_DOWN(memmapEntries[i]->base + memmapEntries[i]->length, MEM_PAGE_SIZE);
 
         if (currAddr >= entryEnd) continue;
 
         /* An entry which spans in multiple zones needs to be split into individual regions
            to be added to appropriate zones */
         uint64_t zoneLimit = 0;
-        for (uint32_t k = 0; k < ZONE_COUNT; k++) {
+        for (uint32_t k = ZONE_DMA; k < ZONE_COUNT; k++) {
             const uint64_t regionStart = currAddr > zoneLimit ? currAddr : zoneLimit;
             const uint64_t regionEnd = entryEnd < zoneDef[k].end ? entryEnd : zoneDef[k].end;
 
@@ -461,7 +460,7 @@ int buddyInit(void) {
     kPrintf("\t | size of page frame array = %#u KB\n", (uint64_t)(pfArraySizeRaw / 1024));
 
     kPrintf("\t > Zones <\n");
-    for (uint32_t i = 0; i < ZONE_COUNT; i++) kPrintf("\t | %s: page count = %d\n", buddy.zones[i].name, buddy.zones[i].pageCount);
+    for (uint32_t i = ZONE_DMA; i < ZONE_COUNT; i++) kPrintf("\t | %s: page count = %d\n", buddy.zones[i].name, buddy.zones[i].pageCount);
 
     return 0;
 }

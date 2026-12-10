@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <arch/x86_64/cpu/include/cpuid.h>
 #include <include/string.h>
+#include <include/assert.h>
 #include <graphics/include/print.h>
 #include <include/utils.h>
 
@@ -137,7 +138,7 @@ static void cpuidSetup(void) {
 
 
 int cpuidInit(void) {
-    if (UNLIKELY(!cpuidDetectSupport())) return 1;
+    ASSERT(UNLIKELY(cpuidDetectSupport()));
 
     cpuidSetup();
 

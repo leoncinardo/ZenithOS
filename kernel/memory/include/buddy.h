@@ -3,8 +3,9 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <include/utils.h>
 
-#define MEM_PAGE_SIZE 0x1000 // 4KB
+#define MEM_PAGE_SIZE SIZE_4KB
 #define PAGE_SIZE_EXP 12 // 2^12 = 4KB aka page size
 
 #define MAX_ORDER 10 // Till 2^12 * 2^10 = 2^22 size (4MB)
@@ -13,11 +14,12 @@
 
 #define PAGE_FLAGS_FREE 1
 
-#define ZONE_COUNT 3
+#define ZONE_COUNT 4
 
 /* *NOTE: it's important for the buddys logic that zones are defined
-in order of size of memory covered */
+in order of size of memory covered. */
 enum zoneType {
+    ZONE_RESERVED = 0,
     ZONE_DMA,
     ZONE_DMA32,
     ZONE_NORMAL
@@ -30,7 +32,7 @@ enum zoneType {
  bit 0: 1 = usable, 0 = unusable
 */
 typedef struct page {
-    uint32_t position; // Order and zone
+    uint32_t position; // Order(bits 0..15) and zone(bits 16..31)
     uint32_t flags;
     struct page *next;
     struct page *prev;

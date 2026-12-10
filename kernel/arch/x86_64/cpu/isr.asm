@@ -25,18 +25,16 @@ SECTION .text
 
 GLOBAL isrStubExceptionCommon
 isrStubExceptionCommon:
-    pushfq
-
     pushall
     cld
 
-    ; Stack is already 16-byte aligned
     mov rdi, rsp ; First argument
+    sub rsp, 8; Stack needs to be 16-byte aligned
     call isrExceptionHandler
+    add rsp, 8
 
     popall
-    popfq
-    add rsp, 16 ; Remove errror code/fake-error code and interrupt index from stack
+    add rsp, 16 ; Remove error code/fake-error code and interrupt index from stack
 	
     iretq
 

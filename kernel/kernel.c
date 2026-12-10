@@ -41,7 +41,7 @@ extern void sseInit(void);
     if (screenInit()) halt();
     screenDrawLogo();
 
-    if (cpuidInit()) kPrintf(KLOG_ERROR "CPUID not supported!\n");
+    cpuidInit();
     // if (cpuidIsHypervisor()) kPrintf("Running on %s virtual machine\n", cpuidGetHypervisorString());
     kPrintf("\x1b[33mCPU\x1b[37m > %s\n", cpuidGetCpuBrandString());
 
