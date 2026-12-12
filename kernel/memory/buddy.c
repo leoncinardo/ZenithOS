@@ -105,11 +105,11 @@ static inline uint64_t toPhysHHDM(void *address) {
 
 
 // This is the magic formula
-static inline uint32_t findBuddyPfn(const uint32_t pfn, const uint32_t order) {
+static inline uint64_t findBuddyPfn(const uint64_t pfn, const uint32_t order) {
     return pfn ^ (1 << order);
 }
 
-static inline page_t *getPageFromPfn(const uint32_t pfn) {
+static inline page_t *getPageFromPfn(const uint64_t pfn) {
     return &pfArray[pfn];
 }
 
@@ -127,11 +127,11 @@ static inline void decFreeListCount(const uint32_t order, const uint32_t zone) {
 
 
 static inline uint32_t getPageOrder(const page_t *page) {
-    return page->position & 0xFFFFU;
+    return page->position & 0x0000FFFFU;
 }
 
 static inline uint32_t getPageZone(const page_t *page) {
-    return (page->position >> 16) & 0xFFFFU;
+    return (page->position >> 16) & 0x0000FFFFU;
 }
 
 static inline void setPageOrder(page_t *page, uint32_t order) {
@@ -238,11 +238,11 @@ static inline void freeListSplitBlocks(page_t *page, const uint32_t zone, uint32
    of the next order is free, the final block after coalescing gets pushed to the tail of the free list.
    I do not know if it's a good enough criteria to push the block to the tail.
    I do not know better, it's just something I wanted to implement. */
-static inline bool isCoalesceLikely(uint32_t pfn, enum zoneType zone, uint32_t order) {
+static inline bool isCoalesceLikely(uint64_t pfn, enum zoneType zone, uint32_t order) {
     if (order >= MAX_ORDER - 1) return false;
 
-    pfn &= ~(1U << order);
-    const uint32_t buddyPfn = findBuddyPfn(pfn, ++order);
+    pfn &= ~(1ULL << order);
+    const uint64_t buddyPfn = findBuddyPfn(pfn, ++order);
     if (UNLIKELY(buddyPfn >= buddy.totalPages)) return false;
 
     page_t *buddyPage = getPageFromPfn(buddyPfn);
@@ -279,7 +279,7 @@ static inline page_t *zoneAllocPage(const uint32_t zone, const uint32_t order) {
 page_t *allocPage(const uint32_t order) {
     if (UNLIKELY(order >= MAX_ORDER)) return NULL;
 
-    const uint32_t requestedPages = PAGES_IN_BLOCK(order);
+    const size_t requestedPages = PAGES_IN_BLOCK(order);
 
     // Reserve all pages in ZONE_DMA. If a page in that zone is needed it
     // must be requested directly
@@ -295,7 +295,7 @@ page_t *allocPage(const uint32_t order) {
 
 
 void freePage(const uintptr_t addr) {
-    uint32_t pfn = addr >> PAGE_SIZE_EXP;
+    uint64_t pfn = addr >> PAGE_SIZE_EXP;
     page_t *page = getPageFromPfn(pfn);
     uint32_t currOrder = getPageOrder(page);
     const uint32_t currZone = getPageZone(page);
@@ -308,7 +308,7 @@ void freePage(const uintptr_t addr) {
 
     // Now coalesce
     for (; MAX_ORDER - 1 > currOrder; currOrder++) {
-        const uint32_t buddyPfn = findBuddyPfn(pfn, currOrder);
+        const uint64_t buddyPfn = findBuddyPfn(pfn, currOrder);
         if (UNLIKELY(buddyPfn >= buddy.totalPages)) break;
 
         page_t *buddyPage = getPageFromPfn(buddyPfn);
@@ -324,7 +324,7 @@ void freePage(const uintptr_t addr) {
 
         // The index of the new block is the lowest of blockIndex and buddyIndex, so the
         // lower one has the bit corresponding to currOrder position set to 0
-        pfn &= ~(1U << currOrder);
+        pfn &= ~(1ULL << currOrder);
         page = getPageFromPfn(pfn);
 
         // Update the block with the higher pfn, so only head pages are set
@@ -450,7 +450,7 @@ void buddyInit(void) {
         }
     }
 
-    for (uint32_t i = 0; i < entryCount; i++) {
+    for (size_t i = 0; i < entryCount; i++) {
         if (memmapEntries[i]->type != LIMINE_MEMMAP_USABLE) continue;
 
         uintptr_t currAddr = ALIGN_UP(memmapEntries[i]->base, MEM_PAGE_SIZE);
@@ -472,9 +472,9 @@ void buddyInit(void) {
     }
 
 
-    kPrintf("\n" KLOG_INFO "%lu KB of memory detected, %lu KB usable\n", getTotalMem() / 1024, totalUsableMemory / 1024);
-    kPrintf("\t | size of kernel = %#lu bytes\n", (uint64_t)&K_MEMORY_END_PTR - (uint64_t)&K_MEMORY_START_PTR);
-    kPrintf("\t | size of page frame array = %#u KB\n", (uint64_t)(pfArraySizeRaw / 1024));
+    kPrintf("\n" KLOG_INFO "%llu KB of memory detected, %llu KB usable\n", getTotalMem() >> 10, totalUsableMemory >> 10);
+    kPrintf("\t | size of kernel = %#llu KB\n", ((uint64_t)&K_MEMORY_END_PTR - (uint64_t)&K_MEMORY_START_PTR) >> 10);
+    kPrintf("\t | size of page frame array = %#llu KB\n", pfArraySizeRaw >> 10);
 
     kPrintf("\t > Zones <\n");
     for (uint32_t i = ZONE_DMA; i < ZONE_COUNT; i++) kPrintf("\t | %s: page count = %d\n", buddy.zones[i].name, buddy.zones[i].pageCount);

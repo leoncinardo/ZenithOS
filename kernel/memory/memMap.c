@@ -62,8 +62,9 @@ void memMapInit(void) {
 
 	for (size_t i = 0; i < limineMemmapRequest.response->entry_count; i++) {
         const uint64_t entryType = memmapEntries[i]->type;
-        if (entryType == LIMINE_MEMMAP_RESERVED ||
-            entryType == LIMINE_MEMMAP_BAD_MEMORY) continue;
+        if (entryType != LIMINE_MEMMAP_USABLE &&
+            entryType != LIMINE_MEMMAP_BOOTLOADER_RECLAIMABLE &&
+            entryType != LIMINE_MEMMAP_ACPI_RECLAIMABLE) continue;
 
         const uint64_t entryLength = memmapEntries[i]->length;
         totalMemory += entryLength;
