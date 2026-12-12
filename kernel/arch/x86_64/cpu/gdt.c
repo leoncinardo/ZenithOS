@@ -3,7 +3,6 @@
 // those I already put, eg: kernel data read-only
 
 #include <stdint.h>
-#include <stddef.h>
 #include <arch/x86_64/cpu/include/gdt.h>
 
 
@@ -24,8 +23,9 @@ struct [[gnu::packed]] gdtrStruct {
 
 };
 
-[[gnu::aligned (0x10)]] static gdtEntry_t gdt[GDT_ENTRIES];
 extern void gdtLoad(struct gdtrStruct *gdtr);
+
+[[gnu::aligned (0x10)]] static gdtEntry_t gdt[GDT_ENTRIES] = {0};
 
 
 static void gdtSetEntry(const uint8_t i, const uint64_t base, const uint32_t limit, const uint8_t access, const uint8_t flags) {

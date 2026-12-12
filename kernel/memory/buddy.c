@@ -24,13 +24,17 @@ TODO:
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+
 #include <memory/include/buddy.h>
 #include <memory/include/memMap.h>
+
 #include <limine.h>
 #include <limine/include/limineRequests.h>
+
 #include <include/assert.h>
 #include <include/utils.h>
 #include <include/string.h>
+
 #include <graphics/include/print.h>
 
 
@@ -48,7 +52,6 @@ static const struct {
 
 };
 
-
 static struct {
     size_t totalPages;
 
@@ -65,7 +68,7 @@ extern uint64_t totalUsableMemory;
 
 // I'll keep variables of the page frame array here, instead of inside of the buddy struct, because I can
 static page_t *pfArray = NULL;
-static uint64_t pfArrayBase;
+static uintptr_t pfArrayBase;
 static size_t pfArraySizeRaw;
 static size_t pfArraySize;
 
@@ -85,7 +88,7 @@ static inline uint64_t roundUpPow2(const uint64_t num) {
     } else return 1ULL << (64 - __builtin_clzll(num - 1));
 }
 
-static inline void *toVirtHhdm(uint64_t address) {
+static inline void *toVirtHhdm(uintptr_t address) {
     return (void *)(address + hhdmOffset);
 }
 
@@ -101,6 +104,10 @@ static inline uint64_t toPhysHHDM(void *address) {
 // later on, without changing many lines throught the code
 
 
+// This is the magic formula
+static inline uint32_t findBuddyPfn(const uint32_t pfn, const uint32_t order) {
+    return pfn ^ (1 << order);
+}
 
 static inline page_t *getPageFromPfn(const uint32_t pfn) {
     return &pfArray[pfn];
@@ -108,6 +115,14 @@ static inline page_t *getPageFromPfn(const uint32_t pfn) {
 
 static inline page_t *getPageFromFreeList(const uint32_t order, const uint32_t zone) {
     return buddy.zones[zone].freeLists[order].dummy.next;
+}
+
+static inline void incFreeListCount(const uint32_t order, const uint32_t zone) {
+    buddy.zones[zone].freeLists[order].freePages++;
+}
+
+static inline void decFreeListCount(const uint32_t order, const uint32_t zone) {
+    buddy.zones[zone].freeLists[order].freePages--;
 }
 
 
@@ -119,29 +134,13 @@ static inline uint32_t getPageZone(const page_t *page) {
     return (page->position >> 16) & 0xFFFFU;
 }
 
-static inline void setPageOrder(page_t *page, const uint32_t order) {
-    page->position = (page->position & 0xFFFF0000U) | (uint32_t)order;
+static inline void setPageOrder(page_t *page, uint32_t order) {
+    page->position = (page->position & 0xFFFF0000U) | order;
 }
 
-static inline void setPageZone(page_t *page, const uint32_t zone) {
-    page->position = (page->position & 0x0000FFFFU) | ((uint32_t)zone << 16);
+static inline void setPageZone(page_t *page, uint32_t zone) {
+    page->position = (page->position & 0x0000FFFFU) | (zone << 16);
 }
-
-
-// This is the magic formula
-static inline uint32_t findBuddyPfn(const uint32_t pfn, const uint32_t order) {
-    return pfn ^ (1 << order);
-}
-
-
-static inline void incFreeListCount(const uint32_t order, const uint32_t zone) {
-    buddy.zones[zone].freeLists[order].freePages++;
-}
-
-static inline void decFreeListCount(const uint32_t order, const uint32_t zone) {
-    buddy.zones[zone].freeLists[order].freePages--;
-}
-
 
 static inline void setPageAsUsable(page_t *page) {
     page->flags |= (PAGE_FLAGS_VALID | PAGE_FLAGS_FREE);
@@ -153,6 +152,10 @@ static inline void setPageAsUsed(page_t *page) {
 
 static inline void clearPageFlags(page_t *page, const uint32_t flags) {
     page->flags &= ~flags;
+}
+
+static inline void setPageFlags(page_t *page, const uint32_t flags) {
+    page->flags |= flags;
 }
 
 
@@ -291,7 +294,7 @@ page_t *allocPage(const uint32_t order) {
 }
 
 
-void freePage(const uint64_t addr) {
+void freePage(const uintptr_t addr) {
     uint32_t pfn = addr >> PAGE_SIZE_EXP;
     page_t *page = getPageFromPfn(pfn);
     uint32_t currOrder = getPageOrder(page);
@@ -346,7 +349,7 @@ void freePage(const uint64_t addr) {
 
 /* Adds a usable memory region to the specified zone,
    splitting the region into appropriate sized blocks */
-void addRegionToZone(const uint32_t zone, uint64_t regionStart, uint64_t regionEnd) {
+void addRegionToZone(const uint32_t zone, uintptr_t regionStart, uintptr_t regionEnd) {
     regionStart = ALIGN_UP(regionStart, MEM_PAGE_SIZE);
     regionEnd = ALIGN_DOWN(regionEnd, MEM_PAGE_SIZE);
 
@@ -374,7 +377,7 @@ void addRegionToZone(const uint32_t zone, uint64_t regionStart, uint64_t regionE
 }
 
 
-static void addRegionToZoneEarly(const uint32_t zone, uint64_t regionStart, const uint64_t regionEnd) {
+static void addRegionToZoneEarly(const uint32_t zone, uintptr_t regionStart, const uintptr_t regionEnd) {
     while (regionEnd > regionStart) {
         // We obviously don't mark as usable the region occupied by the page frame array
         if (regionStart >= pfArrayBase && regionStart < pfArrayBase + pfArraySize) {
@@ -420,7 +423,7 @@ void buddyInit(void) {
     pfArraySize = ALIGN_UP(pfArraySizeRaw, MEM_PAGE_SIZE);
 
     // Let's allocate the array
-    for (uint64_t i = 0; i < entryCount; i++) {
+    for (size_t i = 0; i < entryCount; i++) {
         if (memmapEntries[i]->type != LIMINE_MEMMAP_USABLE) continue;
         if (memmapEntries[i]->length < pfArraySize) continue;
 
@@ -432,7 +435,7 @@ void buddyInit(void) {
 
     ASSERT(pfArray);
 
-    uint64_t start = 0;
+    uintptr_t start = 0;
     for (uint32_t i = ZONE_DMA; i < ZONE_COUNT; i++) {
         buddy.zones[i].name = zoneDef[i].name;
         buddy.zones[i].zoneType = zoneDef[i].type;
@@ -450,17 +453,17 @@ void buddyInit(void) {
     for (uint32_t i = 0; i < entryCount; i++) {
         if (memmapEntries[i]->type != LIMINE_MEMMAP_USABLE) continue;
 
-        uint64_t currAddr = ALIGN_UP(memmapEntries[i]->base, MEM_PAGE_SIZE);
-        const uint64_t entryEnd = ALIGN_DOWN(memmapEntries[i]->base + memmapEntries[i]->length, MEM_PAGE_SIZE);
+        uintptr_t currAddr = ALIGN_UP(memmapEntries[i]->base, MEM_PAGE_SIZE);
+        const uintptr_t entryEnd = ALIGN_DOWN(memmapEntries[i]->base + memmapEntries[i]->length, MEM_PAGE_SIZE);
 
         if (currAddr >= entryEnd) continue;
 
         /* An entry which spans in multiple zones needs to be split into individual regions
            to be added to appropriate zones */
-        uint64_t zoneLimit = 0;
+        uintptr_t zoneLimit = 0;
         for (uint32_t k = ZONE_DMA; k < ZONE_COUNT; k++) {
-            const uint64_t regionStart = currAddr > zoneLimit ? currAddr : zoneLimit;
-            const uint64_t regionEnd = entryEnd < zoneDef[k].end ? entryEnd : zoneDef[k].end;
+            const uintptr_t regionStart = currAddr > zoneLimit ? currAddr : zoneLimit;
+            const uintptr_t regionEnd = entryEnd < zoneDef[k].end ? entryEnd : zoneDef[k].end;
 
             if (regionStart < regionEnd) addRegionToZoneEarly(zoneDef[k].type, regionStart, regionEnd);
 

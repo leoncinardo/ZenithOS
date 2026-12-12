@@ -87,9 +87,11 @@ override CFLAGS += \
 	-Wextra \
 	-Wpedantic \
 	-std=gnu23 \
-	-nostdinc \
 	-ffreestanding \
+	-fno-asynchronous-unwind-tables \
+    -fno-unwind-tables \
 	-fno-common \
+	-fno-strict-aliasing \
 	-fno-stack-protector \
 	-fno-stack-check \
 	-fno-lto \
@@ -105,7 +107,7 @@ override CPPFLAGS := \
 	-I limine/limine-protocol/include \
 	-isystem freestnd-c-hdrs-0bsd/include \
 	$(CPPFLAGS) \
-	-MMD \
+	-MD \
 	-MP
 
 ifeq ($(ARCH), x86_64)
@@ -132,6 +134,7 @@ ifeq ($(ARCH), x86_64)
 		-m64 \
 		-march=x86-64 \
 		-mabi=sysv \
+		-mno-80387 \
 		-mno-red-zone \
 		-mcmodel=kernel
 

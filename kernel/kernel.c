@@ -1,14 +1,13 @@
 
-#include <stdint.h>
-#include <stddef.h>
 #include <limine.h>
 #include <limine/include/limineRequests.h>
 
 #include <arch/x86_64/include/specifics.h>
+#include <arch/x86_64/include/serial.h>
+#include <arch/x86_64/include/paging.h>
 #include <arch/x86_64/cpu/include/gdt.h>
 #include <arch/x86_64/cpu/include/idt.h>
 #include <arch/x86_64/cpu/include/cpuid.h>
-#include <arch/x86_64/include/serial.h>
 
 #include <graphics/include/screen.h>
 #include <graphics/include/print.h>
@@ -41,6 +40,7 @@ extern void sseInit(void);
 
     memMapInit();
     buddyInit();
+    pagingInit();
 
     kPrintf("\n>> Nothing to do. Halting!");
     archHalt();

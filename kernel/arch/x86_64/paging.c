@@ -9,26 +9,26 @@ For now only support for 4-level paging is being implemented, so:
 
 
 #include <stdint.h>
+
 #include <arch/x86_64/include/paging.h>
 #include <memory/include/buddy.h>
 
-// extern const uint64_t K_MEMORY_START_PTR[];
-// extern const uint64_t K_MEMORY_END_PTR[];
+#include <limine/include/limineRequests.h>
+
+#include <include/assert.h>
+
+
 extern uint64_t hhdmOffset;
 
+[[gnu::aligned (MEM_PAGE_SIZE)]] static uint64_t pml4[512] = {0};
 
 
-typedef struct [[gnu::packed, gnu::aligned (MEM_PAGE_SIZE)]] {
-    uint64_t entries[512];
 
-} pageTable_t;
-
-
-static inline void *hhdmToVirt(uint64_t address) {
+static inline void *toVirtHhdm(uintptr_t address) {
     return (void *)(address + hhdmOffset);
 }
 
-static inline uint64_t hhdmToPhys(void *address) {
+static inline uint64_t toPhysHHDM(void *address) {
     return (uint64_t)address - hhdmOffset;
 }
 
@@ -70,40 +70,40 @@ static inline uint64_t physAddrFromPte(const uint64_t pte) {
 
 static void *physFromLinear(void *virt) {
     const uint64_t cr3 = cr3Read();
-    uint64_t linearAddr = (uint64_t)virt;
+    // uint64_t linearAddr = (uint64_t)virt;
 
-    // PML4
-    pageTable_t *currentPt = (pageTable_t *)cr3;
-    uint64_t pti = getPtiLevel(linearAddr, 4);
-    uint64_t pte = currentPt->entries[pti];
+    // // PML4
+    // uint64_t *currentPt = (uint64_t *)cr3;
+    // uint64_t pti = getPtiLevel(linearAddr, 4);
+    // uint64_t pte = currentPt->entries[pti];
 
-    if (!checkPteFlag(pte, PTE_FLAG_PRESENT)) return NULL;
+    // if (!checkPteFlag(pte, PTE_FLAG_PRESENT)) return NULL;
     
-    // PDPT and page directory
-    for (uint32_t i = 3; i > 1; i--) {
-        currentPt = (pageTable_t *)hhdmToVirt(physAddrFromPte(pte));
-        pti = getPtiLevel(linearAddr, i);
-        pte = currentPt->entries[pti];
+    // // PDPT and page directory
+    // for (uint32_t i = 3; i > 1; i--) {
+    //     currentPt = hhdmToVirt(physAddrFromPte(pte));
+    //     pti = getPtiLevel(linearAddr, i);
+    //     pte = currentPt->entries[pti];
     
-        if (!checkPteFlag(pte, PTE_FLAG_PRESENT)) return NULL;
-        // if (!checkPteFlag(pte, PTE_FLAG_PAT)) continue;
+    //     if (!checkPteFlag(pte, PTE_FLAG_PRESENT)) return NULL;
+    //     // if (!checkPteFlag(pte, PTE_FLAG_PAT)) continue;
 
-        // return 
-    }
+    //     // return 
+    // }
 
-    // page table
-    currentPt = (pageTable_t *)hhdmToVirt(physAddrFromPte(pte));
-    pti = getPtiLevel(linearAddr, 0);
-    pte = currentPt->entries[pti];
+    // // page table
+    // currentPt = hhdmToVirt(physAddrFromPte(pte));
+    // pti = getPtiLevel(linearAddr, 0);
+    // pte = currentPt->entries[pti];
     
-    if (!checkPteFlag(pte, PTE_FLAG_PRESENT)) return NULL;
+    // if (!checkPteFlag(pte, PTE_FLAG_PRESENT)) return NULL;
 
-    return (void *)(physAddrFromPte(pte) | (linearAddr & 0xFFFULL));
+    // return (void *)(physAddrFromPte(pte) | (linearAddr & 0xFFFULL));
 }
 
 
-int virtMemInit(void) {
-    
+void pagingInit(void) {
+    ASSERT(liminePagingRequest.response);
 
-    return 0;
+
 }

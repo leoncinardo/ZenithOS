@@ -22,19 +22,21 @@ struct [[gnu::packed]] idtrStruct {
 
 };
 
-[[gnu::aligned (0x10)]] static idtEntry_t idt[IDT_ENTRIES];
 extern void isrSetStubTable(void *stubTable);
 extern void *isrStubTable[];
 
+[[gnu::aligned (0x10)]] static idtEntry_t idt[IDT_ENTRIES] = {0};
 
-static void idtSetEntry(const uint8_t i, const void *isrAddr, const uint8_t ist, const uint8_t flags) {
-    idt[i].isr0 = ((uintptr_t)isrAddr & UINT16_MAX);
-    idt[i].kernelCs = KERNEL_CODE_SEG;
-    idt[i].ist = ist;
-    idt[i].flags = flags;
-    idt[i].isr1 = ((uintptr_t)isrAddr >> UINT16_WIDTH) & UINT16_MAX;
-    idt[i].isr2 = ((uintptr_t)isrAddr >> UINT32_WIDTH) & UINT32_MAX;
-    idt[i].reserved = 0;
+
+static void idtSetEntry(const uint8_t i, const void *isrAddr, const uint8_t ist, const enum idtEntryFlags flags) {
+    idt[i] = (idtEntry_t) {
+        .isr0 = ((uintptr_t)isrAddr & UINT16_MAX),
+        .kernelCs = KERNEL_CODE_SEG,
+        .ist = ist,
+        .flags = flags,
+        .isr1 = ((uintptr_t)isrAddr >> UINT16_WIDTH) & UINT16_MAX,
+        .isr2 = ((uintptr_t)isrAddr >> UINT32_WIDTH) & UINT32_MAX
+    };
 }
 
 
@@ -43,7 +45,7 @@ void idtInit(void) {
     
     // Set all exceptions
     for (uint32_t i = 0; i < 32; i++) {
-        idtSetEntry(i, isrStubTable[i], 0, 0x8F);
+        idtSetEntry(i, isrStubTable[i], 0, IDT_ENTRY_KERNEL_TRAP);
     }
     
     struct idtrStruct idtr = {

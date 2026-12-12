@@ -12,14 +12,14 @@
 #define PAGE_SIZE(order) (1ULL << (PAGE_SIZE_EXP + (order)))
 #define PAGES_IN_BLOCK(order) (1ULL << (order))
 
-#define PAGE_FLAGS_VALID 1U << 0
-#define PAGE_FLAGS_FREE 1U << 1
+#define PAGE_FLAGS_VALID (1U << 0)
+#define PAGE_FLAGS_FREE (1U << 1)
 
 #define ZONE_COUNT 3
 
 /* *NOTE: it's important for the buddys logic that zones are defined
 in order of size of memory covered. */
-enum zoneType {
+enum zoneType : uint32_t {
     ZONE_DMA,
     ZONE_DMA32,
     ZONE_NORMAL

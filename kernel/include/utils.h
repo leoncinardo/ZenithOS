@@ -3,7 +3,9 @@
 
 #include <stdint.h>
 
-// -- General purpose definitions
+
+// -- General purpose definitions --
+
 
 #define SIZE_1KB  0x400ULL
 #define SIZE_2KB  0x800ULL
@@ -23,7 +25,7 @@
 #define SIZE_1TB  0x10000000000ULL
 
 
-// -- General purpose macros
+// -- General purpose macros --
 
 
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -37,7 +39,7 @@
 #define LOG2(x) ((unsigned)(63 - __builtin_clzll((x))))
 
 
-// -- Compiler macros
+// -- Compiler macros --
 
 
 #define LIKELY(x) __builtin_expect(!!(x), 1)

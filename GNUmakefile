@@ -11,7 +11,34 @@ ARCH := x86_64
 override IMAGE_NAME := zenithOS-$(ARCH)
 override KERNEL_OUTPUT := kernel.elf
 KERNEL_BUILD_DIR := kernel/build
-	
+
+HDD_IMAGE_SIZE := 64
+
+override HDD_HEADS := 64
+override HDD_SECTORS_PER_TRACK := 32
+override HDD_CYLINDER_SECTORS := $(shell echo $$(( $(HDD_HEADS) * $(HDD_SECTORS_PER_TRACK) )))
+
+override HDD_PART_START := $(HDD_CYLINDER_SECTORS)
+override HDD_PART_SECTORS := $(shell echo $$(( ($(HDD_IMAGE_SIZE) - 2) * $(HDD_CYLINDER_SECTORS) )))
+override HDD_PART_END := $(shell echo $$(( $(HDD_PART_START) + $(HDD_PART_SECTORS) - 1 )))
+override HDD_PART_OFFSET := $(shell echo $$(( $(HDD_PART_START) * 512 )))
+
+ifeq ($(ARCH), x86_64)
+	override LIMINE_EFI := BOOTX64.EFI BOOTIA32.EFI
+    override XORRISO_BIOS_FLAGS := \
+        -b boot/limine/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 -boot-info-table
+	override SGDISK_FLAGS := -m 1 
+else
+	override XORRISO_BIOS_FLAGS :=
+	override SGDISK_FLAGS :=
+endif
+
+
+
+### QEMU flags and Limine stuff ###
+
+
+
 QEMUFLAGS := -m 2G
 
 ifeq ($(ARCH), x86_64)
@@ -34,16 +61,6 @@ override QEMUFLAGS := \
 
 override QEMU_UEFI_FLAGS := \
 	-drive if=pflash,unit=0,format=raw,file=edk2-ovmf-bins/ovmf-code-$(ARCH).fd,readonly=on
-
-
-ifeq ($(ARCH), x86_64)
-	override LIMINE_EFI := BOOTX64.EFI BOOTIA32.EFI
-	override XORRISO_BIOS_FLAGS := \
-		-b boot/limine/limine-bios-cd.bin -no-emul-boot -boot-load-size 4 -boot-info-table
-	override QEMU_ARCH_FLAGS := -M q35
-else
-	override XORRISO_BIOS_FLAGS :=
-endif
 
 
 # Toolchain for building the 'limine' executable for the host
@@ -72,6 +89,15 @@ run: edk2-ovmf-bins
 		$(QEMUFLAGS) \
 		$(QEMU_UEFI_FLAGS)
 
+
+.PHONY: run-hdd
+run-hdd: edk2-ovmf-bins
+	qemu-system-$(ARCH) \
+		-hda $(IMAGE_NAME).hdd \
+		$(QEMUFLAGS) \
+		$(QEMU_UEFI_FLAGS)
+
+
 ifeq ($(ARCH), x86_64)
 .PHONY: run-bios
 run-bios: $(IMAGE_NAME).iso
@@ -79,7 +105,14 @@ run-bios: $(IMAGE_NAME).iso
 		-cdrom $(IMAGE_NAME).iso \
 		-boot d \
 		$(QEMUFLAGS)
+
+
+run-hdd-bios: edk2-ovmf-bins
+	qemu-system-$(ARCH) \
+		-hda $(IMAGE_NAME).hdd \
+		$(QEMUFLAGS)
 endif
+
 
 .PHONY: debug
 debug:
@@ -148,25 +181,23 @@ endif
 
 $(IMAGE_NAME).hdd: limine-binary/limine kernel
 	rm -f $(IMAGE_NAME).hdd
-	dd if=/dev/zero bs=1M count=0 seek=64 of=$(IMAGE_NAME).hdd
+	dd if=/dev/null bs=1024k seek=$(HDD_IMAGE_SIZE) of=$(IMAGE_NAME).hdd
+	PATH=$$PATH:/usr/sbin:/sbin sgdisk $(IMAGE_NAME).hdd -n 1:$(HDD_PART_START):$(HDD_PART_END) -t 1:ef00 $(SGDISK_FLAGS)
 
 ifeq ($(ARCH), x86_64)
-	PATH=$$PATH:/usr/sbin:/sbin sgdisk $(IMAGE_NAME).hdd -n 1:2048 -t 1:ef00 -m 1
 	./limine-binary/limine bios-install $(IMAGE_NAME).hdd
-else
-	PATH=$$PATH:/usr/sbin:/sbin sgdisk $(IMAGE_NAME).hdd -n 1:2048 -t 1:ef00
 endif
 
-	mformat -i $(IMAGE_NAME).hdd@@1M
-	mmd -i $(IMAGE_NAME).hdd@@1M ::/EFI ::/EFI/BOOT ::/boot ::/boot/limine
-	mcopy -i $(IMAGE_NAME).hdd@@1M $(KERNEL_BUILD_DIR)/bin-$(ARCH)/$(KERNEL_OUTPUT) ::/boot
-	mcopy -i $(IMAGE_NAME).hdd@@1M limine.conf ::/boot/limine
+	mformat -i $(IMAGE_NAME).hdd@@$(HDD_PART_OFFSET) -T $(HDD_PART_SECTORS) -h $(HDD_HEADS) -s $(HDD_SECTORS_PER_TRACK) ::
+	mmd -i $(IMAGE_NAME).hdd@@$(HDD_PART_OFFSET) ::/EFI ::/EFI/BOOT ::/boot ::/boot/limine
+	mcopy -i $(IMAGE_NAME).hdd@@$(HDD_PART_OFFSET) $(KERNEL_BUILD_DIR)/bin-$(ARCH)/$(KERNEL_OUTPUT) ::/boot
+	mcopy -i $(IMAGE_NAME).hdd@@$(HDD_PART_OFFSET) limine.conf ::/boot/limine
 
 ifeq ($(ARCH), x86_64)
-	mcopy -i $(IMAGE_NAME).hdd@@1M limine-binary/limine-bios.sys ::/boot/limine
-	mcopy -i $(IMAGE_NAME).hdd@@1M limine-binary/BOOTX64.EFI ::/EFI/BOOT
-	mcopy -i $(IMAGE_NAME).hdd@@1M limine-binary/BOOTIA32.EFI ::/EFI/BOOT
+	mcopy -i $(IMAGE_NAME).hdd@@$(HDD_PART_OFFSET) limine-binary/limine-bios.sys ::/boot/limine
 endif
+
+	mcopy -i $(IMAGE_NAME).hdd@@$(HDD_PART_OFFSET) $(addprefix limine-binary/, $(LIMINE_EFI)) ::/EFI/BOOT
 
 
 .PHONY: clean

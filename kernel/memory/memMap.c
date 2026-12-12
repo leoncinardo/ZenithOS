@@ -1,15 +1,19 @@
 
 #include <stdint.h>
 #include <stddef.h>
+
 #include <memory/include/memMap.h>
+
 #include <limine.h>
 #include <limine/include/limineRequests.h>
+
 #include <graphics/include/print.h>
 #include <include/utils.h>
+#include <include/assert.h>
 
 
 uint64_t hhdmOffset;
-static uint64_t highestMemAddr;
+static uintptr_t highestMemAddr;
 static uint64_t totalMemory = 0;
 uint64_t totalUsableMemory = 0;
 
@@ -19,7 +23,7 @@ uint64_t getHhdmOffset(void) {
 }
 
 
-uint64_t getHighestMemAddr(void) {
+uintptr_t getHighestMemAddr(void) {
     return highestMemAddr;
 }
 
@@ -50,12 +54,8 @@ void memMapPrint(void) {
 }
 
 
-int memMapInit(void) {
-    // So by now paging is already enabled by Limine. Let's do some checks just to be sure
-    if (!liminePagingRequest.response || !limineHhdmRequest.response || !limineExecAddrRequest.response) {
-        kPrintf(KLOG_ERROR "bootloader responses are missing!\n");
-        return 1;
-    }
+void memMapInit(void) {
+    ASSERT(limineMemmapRequest.response && limineHhdmRequest.response && limineExecAddrRequest.response);
 
     struct limine_memmap_entry **memmapEntries = limineMemmapRequest.response->entries;
     hhdmOffset = limineHhdmRequest.response->offset;
@@ -68,12 +68,11 @@ int memMapInit(void) {
         const uint64_t entryLength = memmapEntries[i]->length;
         totalMemory += entryLength;
 
-        const uint64_t tempHighestAddr = memmapEntries[i]->base + entryLength;
+        const uintptr_t tempHighestAddr = memmapEntries[i]->base + entryLength;
         if (tempHighestAddr > highestMemAddr) highestMemAddr = tempHighestAddr;
         
 		if (entryType == LIMINE_MEMMAP_USABLE) totalUsableMemory += entryLength;
 	}
 
     highestMemAddr = ALIGN_UP(highestMemAddr, SIZE_4KB);
-    return 0;
 }
