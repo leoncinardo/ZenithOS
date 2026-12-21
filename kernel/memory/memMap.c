@@ -35,11 +35,11 @@ uint64_t getTotalMem(void) {
 
 void memMapPrint(void) {
     struct limine_memmap_entry **memmapEntries = limineMemmapRequest.response->entries;
-    kPrintf(KLOG_INFO "got memory map from Limine. Total entries: %d\n", limineMemmapRequest.response->entry_count);
+    kPrintf(KLOG_INFO "Obtained memory map from Limine\n");
 
     kPrintf("+-------+--------------------+--------------------+------+\n| Index | Base               | Length             | Type |\n+-------+--------------------+--------------------+------+\n");
     
-    for (size_t i = 0; i < 31; i++) {
+    for (size_t i = 0; i < limineMemmapRequest.response->entry_count; i++) {
         if (memmapEntries[i]->type == LIMINE_MEMMAP_BAD_MEMORY ||
             memmapEntries[i]->type == LIMINE_MEMMAP_RESERVED) continue;
 

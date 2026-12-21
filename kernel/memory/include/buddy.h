@@ -63,5 +63,6 @@ struct zone {
 
 
 
-page_t *allocPage(const uint32_t order);
+void *buddyAllocPage(const uint32_t order);
+void buddyFreePage(const uintptr_t addr);
 void buddyInit(void);

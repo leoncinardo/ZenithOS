@@ -19,7 +19,10 @@ typedef struct {
 
 extern uint32_t cpuidDetectSupport(void);
 
+bool cpuidIsHypervisor(void);
+bool cpuidSupportsMsr(void);
+bool cpuidSupportsPat(void);
+bool cpuidSupports1gbPages(void);
 char *cpuidGetCpuBrandString(void);
-int cpuidIsHypervisor(void);
 char *cpuidGetHypervisorString(void);
 void cpuidInit(void);

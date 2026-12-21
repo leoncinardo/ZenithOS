@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include <stdint.h>
 
 #define PTE_FLAG_PRESENT 1ULL
 #define PTE_FLAG_WRITABLE (1ULL << 1)
@@ -9,9 +10,7 @@
 #define PTE_FLAG_NO_CACHE (1ULL << 4)
 #define PTE_FLAG_ACCESSED (1ULL << 5)
 #define PTE_FLAG_DIRTY (1ULL << 6)
-#define PTE_FLAG_PAT (1ULL << 7)
+#define PTE_FLAG_PAGE_SIZE (1ULL << 7)
 #define PTE_FLAG_GLOBAL (1ULL << 8)
 
 
-
-void pagingInit(void);

@@ -4,7 +4,9 @@
 #include <stdint.h>
 
 
-// -- General purpose definitions --
+
+// -- General purpose macros --
+
 
 
 #define SIZE_1KB  0x400ULL
@@ -24,22 +26,25 @@
 #define SIZE_16GB 0x400000000ULL
 #define SIZE_1TB  0x10000000000ULL
 
-
-// -- General purpose macros --
-
-
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define ABS(a) (((a) < 0) ? (-(a)) : (a))
 
 #define ALIGN_UP(x, y) ((x) + ((y) - 1)) & ~(((y) - 1))
 #define ALIGN_DOWN(x, y) (x) & ~(((y) - 1))
+#define IS_ALIGNED(x, alignment) (((x) & ((alignment) - 1)) == 0)
 
 #define IS_POW2(x) ((!!(x)) && (((x) & ((x) - 1)) == 0))
 #define LOG2(x) ((unsigned)(63 - __builtin_clzll((x))))
 
+#define HHDM_OFFSET 0xFFFF'FFFF'8000'0000ULL
+#define HHDM_TO_VIRT(address) ((uintptr_t)address + HHDM_OFFSET)
+#define HHDM_TO_PHYS(address) ((uintptr_t)address - HHDM_OFFSET)
+
+
 
 // -- Compiler macros --
+
 
 
 #define LIKELY(x) __builtin_expect(!!(x), 1)

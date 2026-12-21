@@ -23,7 +23,6 @@ TODO:
 
 #include <stdint.h>
 #include <stddef.h>
-#include <stdbool.h>
 
 #include <memory/include/buddy.h>
 #include <memory/include/memMap.h>
@@ -31,8 +30,8 @@ TODO:
 #include <limine.h>
 #include <limine/include/limineRequests.h>
 
-#include <include/assert.h>
 #include <include/utils.h>
+#include <include/assert.h>
 #include <include/string.h>
 
 #include <graphics/include/print.h>
@@ -88,14 +87,6 @@ static inline uint64_t roundUpPow2(const uint64_t num) {
     } else return 1ULL << (64 - __builtin_clzll(num - 1));
 }
 
-static inline void *toVirtHhdm(uintptr_t address) {
-    return (void *)(address + hhdmOffset);
-}
-
-static inline uint64_t toPhysHHDM(void *address) {
-    return (uint64_t)address - hhdmOffset;
-}
-
 
 
 // -- Functions to manage pages and free lists --
@@ -127,19 +118,19 @@ static inline void decFreeListCount(const uint32_t order, const uint32_t zone) {
 
 
 static inline uint32_t getPageOrder(const page_t *page) {
-    return page->position & 0x0000FFFFU;
+    return page->position & 0x0000'FFFFU;
 }
 
 static inline uint32_t getPageZone(const page_t *page) {
-    return (page->position >> 16) & 0x0000FFFFU;
+    return (page->position >> UINT16_WIDTH) & 0x0000'FFFFU;
 }
 
 static inline void setPageOrder(page_t *page, uint32_t order) {
-    page->position = (page->position & 0xFFFF0000U) | order;
+    page->position = (page->position & 0xFFFF'0000U) | order;
 }
 
 static inline void setPageZone(page_t *page, uint32_t zone) {
-    page->position = (page->position & 0x0000FFFFU) | (zone << 16);
+    page->position = (page->position & 0x0000'FFFFU) | (zone << UINT16_WIDTH);
 }
 
 static inline void setPageAsUsable(page_t *page) {
@@ -276,7 +267,7 @@ static inline page_t *zoneAllocPage(const uint32_t zone, const uint32_t order) {
 
 
 // Try to find a page to allocate starting from the "higher" zone
-page_t *allocPage(const uint32_t order) {
+void *buddyAllocPage(const uint32_t order) {
     if (UNLIKELY(order >= MAX_ORDER)) return NULL;
 
     const size_t requestedPages = PAGES_IN_BLOCK(order);
@@ -287,14 +278,14 @@ page_t *allocPage(const uint32_t order) {
         if (buddy.zones[currZone].pageCount < requestedPages) continue;
         page_t *newPage = zoneAllocPage(currZone, order);
 
-        if (newPage) return newPage;
+        if (newPage) return (void *)HHDM_TO_VIRT(newPage);
     }
 
     return NULL;
 }
 
 
-void freePage(const uintptr_t addr) {
+void buddyFreePage(const uintptr_t addr) {
     uint64_t pfn = addr >> PAGE_SIZE_EXP;
     page_t *page = getPageFromPfn(pfn);
     uint32_t currOrder = getPageOrder(page);
@@ -428,7 +419,7 @@ void buddyInit(void) {
         if (memmapEntries[i]->length < pfArraySize) continue;
 
         pfArrayBase = memmapEntries[i]->base;
-        pfArray = (page_t *)memset((void *)toVirtHhdm(pfArrayBase), 0, pfArraySizeRaw);
+        pfArray = (page_t *)memset((void *)(pfArrayBase + getHhdmOffset()), 0, pfArraySizeRaw);
 
         break;
     }
@@ -437,9 +428,12 @@ void buddyInit(void) {
 
     uintptr_t start = 0;
     for (uint32_t i = ZONE_DMA; i < ZONE_COUNT; i++) {
-        buddy.zones[i].name = zoneDef[i].name;
-        buddy.zones[i].zoneType = zoneDef[i].type;
-        buddy.zones[i].startPfn = start >> PAGE_SIZE_EXP;
+        buddy.zones[i] = (struct zone) {
+            .name = zoneDef[i].name,
+            .zoneType = zoneDef[i].type,
+            .startPfn = start >> PAGE_SIZE_EXP
+
+        };
         
         start = zoneDef[i].end;
         

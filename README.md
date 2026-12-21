@@ -5,7 +5,7 @@ A WIP x86_64 hobby operating system made in C and Assembly.
 ![ZenithOS](./screenshots/mainScreenshot.png)
 
 ## 1. Current state of the operating system
-The main focus for now is memory management for now. Not much else to say for now.
+The main focus for now is memory management.
 
 ## 2. Why this project?
 I like challenges and the idea of creating an operating system intrigued me. It is also an opportunity to have a deeper insight on how computers work and to create a project to sharpen my skills and abilities.

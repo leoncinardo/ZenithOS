@@ -6,7 +6,7 @@ ENTRY(kernelMain)
 /* Define the program headers so the bootloader gives us the right MMU permissions */
 PHDRS
 {
-    limineRequests PT_LOAD FLAGS((1 << 1) | (1 << 2));
+    limine_requests PT_LOAD FLAGS((1 << 1) | (1 << 2));
     text PT_LOAD FLAGS((1 << 0) | (1 << 2));
     rodata PT_LOAD FLAGS((1 << 2));
     data PT_LOAD FLAGS((1 << 1) | (1 << 2));
@@ -18,12 +18,12 @@ SECTIONS
 
     K_MEMORY_START_PTR = .;
 
-    /* Define a section containing Limine requests and assign it to its own PHDR */
-    .limineRequests : {
-        KEEP(*(.limineRequestsStart))
-        KEEP(*(.limineRequests))
-        KEEP(*(.limineRequestsEnd))
-    } :limineRequests
+    /* Define a section containing Limine requests with its own PHDR */
+    .limine_requests : {
+        KEEP(*(.limine_requests_start))
+        KEEP(*(.limine_requests))
+        KEEP(*(.limine_requests_end))
+    } :limine_requests
 
     /* Move to the next memory page */
     . = ALIGN(CONSTANT(MAXPAGESIZE));
@@ -38,12 +38,23 @@ SECTIONS
         *(.rodata .rodata.*)
     } :rodata
 
-    /* Add a .note.gnu.build-id output section in case a build ID flag is added to the linker command */
+    /* Add a .note.gnu.build-id output section in case a build ID flag */
+    /* is added to the linker command */
     .note.gnu.build-id : {
         *(.note.gnu.build-id)
     } :rodata
 
     . = ALIGN(CONSTANT(MAXPAGESIZE));
+
+    /* The Global Offset Table(basically a table with addresses of */
+    /* global variables/functions) */
+    .got : {
+        *(.got)
+    } :data
+
+    .got.plt : {
+        *(.got.plt)
+    } :data
 
     .data : {
         *(.data .data.*)
@@ -57,10 +68,8 @@ SECTIONS
     K_MEMORY_END_PTR = .;
 
     /* Discard .note.* and .eh_frame* since they may cause issues on some hosts */
-    /* and the GOT, which is useless but some linkers create */
     /DISCARD/ : {
         *(.eh_frame*)
         *(.note .note.*)
-        *(.got .got.*)
     }
 }

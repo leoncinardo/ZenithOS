@@ -14,6 +14,8 @@ static uint32_t cpuidExtendedLeafMax;
 static struct {
     uint32_t eax01, ebx01, ecx01, edx01;
 
+    uint32_t edx01Ext;
+
 } cpuidBits;
 
 static char vendorId[13] = {0};
@@ -44,6 +46,33 @@ static inline cpuid_regs_t cpuid(const uint32_t leaf, const uint32_t subleaf) {
     return regs;
 }
 
+
+
+bool cpuidIsHypervisor(void) {
+    return (cpuidBits.ecx01 & (1 << 31)); 
+}
+
+bool cpuidSupportsMsr(void) {
+    return (cpuidBits.edx01 & (1 << 5));
+}
+
+bool cpuidSupportsPat(void) {
+    return (cpuidBits.edx01 & (1 << 16));
+}
+
+bool cpuidSupports1gbPages(void) {
+    return (cpuidBits.edx01Ext & (1 << 26)); 
+}
+
+char *cpuidGetCpuBrandString(void) {
+    return &brandString[0];
+}
+
+char *cpuidGetHypervisorString(void) {
+    return &hypervisorId[0];
+}
+
+
 static void getVendorInfo(void) {
     if (!strcmp(vendorId, "GenuineIntel") || !strcmp(vendorId, "GenuineIotel")) {
         cpuidInfo &= ~1ULL;
@@ -61,6 +90,7 @@ static void getVendorInfo(void) {
         cpuidInfo |= 7 << CPUID_INFO_VENDOR;
     }
 }
+
 
 static void getHypervisorInfo(void) {
     if (!strcmp(hypervisorId, "KVMKVMKVM\0\0\0") || !strcmp(hypervisorId, "Linux KVM Hv")) {
@@ -89,10 +119,11 @@ static void getHypervisorInfo(void) {
     }
 }
 
+
 static void getCpuBrandString(void) {
     uint32_t *stringPtr = (uint32_t *)brandString;
 
-    for (size_t i = 0x80000002; i <= 0x80000004; i++) {
+    for (uint32_t i = 0x8000'0002; i <= 0x8000'0004; i++) {
         cpuid_regs_t regs = cpuid(i, 0);
 
         *stringPtr++ = regs.eax;
@@ -104,36 +135,15 @@ static void getCpuBrandString(void) {
     brandString[48] = '\0';
 }
 
-char *cpuidGetCpuBrandString(void) {
-    return &brandString[0];
-}
-
-int cpuidIsHypervisor(void) {
-    return (cpuidBits.ecx01 & (1 << 31)); 
-}
-
-char *cpuidGetHypervisorString(void) {
-    return &hypervisorId[0];
-}
-
 
 static void cpuidSetup(void) {
-    cpuid_regs_t regs;
-
     // Get maximum leaf values
-    regs = cpuid(0, 0);
+    cpuid_regs_t regs = cpuid(0, 0);
     cpuidStandardLeafMax = regs.eax;
 
-    regs = cpuid(0x80000000, 0);
+    regs = cpuid(0x8000'0000, 0);
     cpuidExtendedLeafMax = regs.eax;
-    if (regs.eax >= 0x80000004) cpuidInfo |= 1 << CPUID_INFO_EXTENDED;
-
-    // Processor info and feature bits
-    regs = cpuid(1, 0);
-    cpuidBits.eax01 = regs.eax;
-    cpuidBits.ebx01 = regs.ebx;
-    cpuidBits.ecx01 = regs.ecx;
-    cpuidBits.edx01 = regs.edx;
+    if (regs.eax >= 0x8000'0004) cpuidInfo |= 1 << CPUID_INFO_EXTENDED;
 }
 
 
@@ -149,17 +159,26 @@ void cpuidInit(void) {
     ((uint32_t *)vendorId)[2] = regs.ecx;
     vendorId[12] = '\0';
 
+    // Processor info and feature bits
     regs = cpuid(1, 0);
+    cpuidBits.eax01 = regs.eax;
+    cpuidBits.ebx01 = regs.ebx;
+    cpuidBits.ecx01 = regs.ecx;
+    cpuidBits.edx01 = regs.edx;
 
     // Hypervisor bit is bit 31 in ecx(always 0 in physical CPUs)
-    if (cpuidBits.ecx01 & (1 << 31)) {
-        regs = cpuid(0x40000000, 0);
+    if (regs.ecx & (1 << 31)) {
+        regs = cpuid(0x4000'0000, 0);
 
         ((uint32_t *)hypervisorId)[0] = regs.ebx;
         ((uint32_t *)hypervisorId)[1] = regs.ecx;
         ((uint32_t *)hypervisorId)[2] = regs.edx;
         hypervisorId[12] = '\0';
     }
+
+    // Extended processor info and feature bits
+    regs = cpuid(0x8000'0001, 0);
+    cpuidBits.edx01Ext = regs.edx;
     
     getVendorInfo();
     getHypervisorInfo();

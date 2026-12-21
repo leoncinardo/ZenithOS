@@ -4,7 +4,7 @@
 
 #include <arch/x86_64/include/specifics.h>
 #include <arch/x86_64/include/serial.h>
-#include <arch/x86_64/include/paging.h>
+#include <arch/x86_64/memory/include/paging.h>
 #include <arch/x86_64/cpu/include/gdt.h>
 #include <arch/x86_64/cpu/include/idt.h>
 #include <arch/x86_64/cpu/include/cpuid.h>
