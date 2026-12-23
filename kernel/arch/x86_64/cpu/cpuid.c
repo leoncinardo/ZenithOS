@@ -1,11 +1,13 @@
 
 #include <stdint.h>
-#include <stddef.h>
+
 #include <arch/x86_64/cpu/include/cpuid.h>
+
+#include <include/utils.h>
 #include <include/string.h>
 #include <include/assert.h>
+
 #include <graphics/include/print.h>
-#include <include/utils.h>
 
 
 static uint32_t cpuidStandardLeafMax;
@@ -14,20 +16,21 @@ static uint32_t cpuidExtendedLeafMax;
 static struct {
     uint32_t eax01, ebx01, ecx01, edx01;
 
-    uint32_t edx01Ext;
+    uint32_t edxExt01;
 
 } cpuidBits;
+
+
+enum cpuVendor cpuVendor;
+enum hypervisorVendor hypervisorVendor;
+bool extFeaturesSupport = false;
 
 static char vendorId[13] = {0};
 static char hypervisorId[13] = {0};
 static char brandString[49] = {0};
 
-/* This variable holds information about the CPU
-processor vendor       [bits 0-3]: 000 = Intel, 001 = AMD, 010 = Zhaoxin, 011 = UMC, 111 = other
-hypervisor vendor      [bits 4-6]: 000 = Linux KVM, 001 = QEMU, 010 = VirtualBox, 011 = VMware, 100 = Xen, 101 = NetBSD NVMM, 111 = other
-extended features support [bit 7]: 0 = no, 1 = yes
-*/
-static uint64_t cpuidInfo = 0;
+
+extern uint32_t cpuidDetectSupport(void);
 
 
 // The input value in eax is called "leaf", the one in ecx "subleaf"
@@ -61,7 +64,7 @@ bool cpuidSupportsPat(void) {
 }
 
 bool cpuidSupports1gbPages(void) {
-    return (cpuidBits.edx01Ext & (1 << 26)); 
+    return (cpuidBits.edxExt01 & (1 << 26)); 
 }
 
 char *cpuidGetCpuBrandString(void) {
@@ -75,47 +78,47 @@ char *cpuidGetHypervisorString(void) {
 
 static void getVendorInfo(void) {
     if (!strcmp(vendorId, "GenuineIntel") || !strcmp(vendorId, "GenuineIotel")) {
-        cpuidInfo &= ~1ULL;
+        cpuVendor = CPU_VENDOR_INTEL;
 
     } else if (!strcmp(vendorId, "AuthenticAMD")) {
-        cpuidInfo |= 1 << CPUID_INFO_VENDOR;
+        cpuVendor = CPU_VENDOR_AMD;
 
     } else if (!strcmp(vendorId, "  Shanghai  ")) {
-        cpuidInfo |= 1 << (CPUID_INFO_VENDOR + 1);
+        cpuVendor = CPU_VENDOR_ZHAOXIN;
 
     } else if (!strcmp(vendorId, "UMC UMC UMC ")) {
-        cpuidInfo |= 2 << CPUID_INFO_VENDOR;
+        cpuVendor = CPU_VENDOR_UMC;
 
     } else {
-        cpuidInfo |= 7 << CPUID_INFO_VENDOR;
+        return;
     }
 }
 
 
 static void getHypervisorInfo(void) {
     if (!strcmp(hypervisorId, "KVMKVMKVM\0\0\0") || !strcmp(hypervisorId, "Linux KVM Hv")) {
-        cpuidInfo &= ~(1ULL << CPUID_INFO_HYPERVISOR);
+        hypervisorVendor = CPU_HYPERVISOR_LINUX_KVM;
 
     } else if (!strcmp(hypervisorId, "TCGTCGTCGTCG")) {
-        cpuidInfo |= 1 << CPUID_INFO_HYPERVISOR;
+        hypervisorVendor = CPU_HYPERVISOR_QEMU;
 
         ((uint32_t *)hypervisorId)[0] = 0x554D4551;
         hypervisorId[4] = '\0';
 
     } else if (!strcmp(hypervisorId, "VBoxVBoxVBox")) {
-        cpuidInfo |= 1 << (CPUID_INFO_HYPERVISOR + 1);
+        hypervisorVendor = CPU_HYPERVISOR_VIRTUALBOX;
 
     } else if (!strcmp(hypervisorId, "VMwareVMware")) {
-        cpuidInfo |= 2 << CPUID_INFO_HYPERVISOR;
+        hypervisorVendor = CPU_HYPERVISOR_VMWARE;
 
     } else if (!strcmp(hypervisorId, "XenVMMXenVMM")) {
-        cpuidInfo |= 1 << (CPUID_INFO_HYPERVISOR + 2);
+        hypervisorVendor = CPU_HYPERVISOR_XEN;
 
     } else if (!strcmp(hypervisorId, "___ NVMM ___")) {
-        cpuidInfo |= 5 << CPUID_INFO_HYPERVISOR;
+        hypervisorVendor = CPU_HYPERVISOR_NETBSD_NVMM;
 
     } else {
-        cpuidInfo |= 7 << CPUID_INFO_HYPERVISOR;
+        return;
     }
 }
 
@@ -143,7 +146,7 @@ static void cpuidSetup(void) {
 
     regs = cpuid(0x8000'0000, 0);
     cpuidExtendedLeafMax = regs.eax;
-    if (regs.eax >= 0x8000'0004) cpuidInfo |= 1 << CPUID_INFO_EXTENDED;
+    if (regs.eax >= 0x8000'0004) extFeaturesSupport = true;
 }
 
 
@@ -178,7 +181,7 @@ void cpuidInit(void) {
 
     // Extended processor info and feature bits
     regs = cpuid(0x8000'0001, 0);
-    cpuidBits.edx01Ext = regs.edx;
+    cpuidBits.edxExt01 = regs.edx;
     
     getVendorInfo();
     getHypervisorInfo();

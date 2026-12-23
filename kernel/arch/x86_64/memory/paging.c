@@ -1,13 +1,25 @@
 
 /* For information on the PAT see Chapter 14.12, Volume 3 of Intel SDM.
-The PAT is supported on all CPU that support 4-level paging, so I won't bother checking.
+
+Virtual mem layout of higher half:
+| Start            | End(excluded)    | what it is
+|------------------|------------------|---------------------
+| FFFF800000000000 | FFFFC00000000000 | direct memory map
+| FFFFC00000000000 | FFFFC10000000000 | virtual memory map
+| FFFFC10000000000 | FFFFC20000000000 | gap
+| FFFFC20000000000 | FFFFE20000000000 | valloc
+| FFFFE20000000000 | FFFFF00000000000 | gap
+| FFFFF00000000000 | FFFFF00080000000 | kernel
+| Then I don't know
 
 */
 
 #include "include/utils.h"
+#include "limine.h"
 #include <stdint.h>
 
 #include <arch/x86_64/memory/include/paging.h>
+#include <arch/x86_64/memory/include/pageTables.h>
 #include <arch/x86_64/memory/include/pagingUtils.h>
 #include <arch/x86_64/include/specifics.h>
 #include <arch/x86_64/cpu/include/cpuid.h>
@@ -36,8 +48,8 @@ enum memTypesPat : uint64_t {
 
 static uint64_t patSetEntry(uint64_t pat, const uint32_t i, enum memTypesPat memType) {
     // Every entry is 3 bits followed by 5 reserved bits
-    const uint64_t mask = 0x7ULL << (8 * i);
-    pat = (pat & ~mask) | ((memType << (8 * i)) & mask);
+    const uint64_t mask = 0x7ULL << (UINT8_WIDTH * i);
+    pat = (pat & ~mask) | ((memType << (UINT8_WIDTH * i)) & mask);
 
     return pat;
 }
@@ -65,6 +77,22 @@ void pagingInit(void) {
     msrWrite(MSR_IA_32_PAT, pat);
 
     // PML4 is already allocated
+
+    // struct limine_memmap_entry **memmapEntries = limineMemmapRequest.response->entries;
+    // for (size_t i = 0; i < limineMemmapRequest.response->entry_count; i++) {
+    //     const uint64_t entryType = memmapEntries[i]->type;
+    //     const size_t entrySize = memmapEntries[i]->length;
+
+    //     if (!entrySize) continue;
+    //     if (entryType != LIMINE_MEMMAP_USABLE &&
+    //         entryType != LIMINE_MEMMAP_BOOTLOADER_RECLAIMABLE &&
+    //         entryType != LIMINE_MEMMAP_ACPI_RECLAIMABLE) continue;
+            
+    //     const uintptr_t entryBase = memmapEntries[i]->base;
+    //     uintptr_t virtBase = HHDM_OFFSET + entryBase;
+
+    //     pagingMapRange(virtBase, entryBase, entrySize, (1ULL << 1));
+    // }
 
     // cr3Write(HHDM_TO_PHYS(&pml4));
 }

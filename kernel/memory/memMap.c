@@ -62,17 +62,19 @@ void memMapInit(void) {
 
 	for (size_t i = 0; i < limineMemmapRequest.response->entry_count; i++) {
         const uint64_t entryType = memmapEntries[i]->type;
+        const size_t entrySize = memmapEntries[i]->length;
+
+        if (!entrySize) continue;
         if (entryType != LIMINE_MEMMAP_USABLE &&
             entryType != LIMINE_MEMMAP_BOOTLOADER_RECLAIMABLE &&
             entryType != LIMINE_MEMMAP_ACPI_RECLAIMABLE) continue;
 
-        const uint64_t entryLength = memmapEntries[i]->length;
-        totalMemory += entryLength;
+        totalMemory += entrySize;
 
-        const uintptr_t tempHighestAddr = memmapEntries[i]->base + entryLength;
+        const uintptr_t tempHighestAddr = memmapEntries[i]->base + entrySize;
         if (tempHighestAddr > highestMemAddr) highestMemAddr = tempHighestAddr;
         
-		if (entryType == LIMINE_MEMMAP_USABLE) totalUsableMemory += entryLength;
+		if (entryType == LIMINE_MEMMAP_USABLE) totalUsableMemory += entrySize;
 	}
 
     highestMemAddr = ALIGN_UP(highestMemAddr, SIZE_4KB);

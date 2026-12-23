@@ -108,14 +108,6 @@ static inline page_t *getPageFromFreeList(const uint32_t order, const uint32_t z
     return buddy.zones[zone].freeLists[order].dummy.next;
 }
 
-static inline void incFreeListCount(const uint32_t order, const uint32_t zone) {
-    buddy.zones[zone].freeLists[order].freePages++;
-}
-
-static inline void decFreeListCount(const uint32_t order, const uint32_t zone) {
-    buddy.zones[zone].freeLists[order].freePages--;
-}
-
 
 static inline uint32_t getPageOrder(const page_t *page) {
     return page->position & 0x0000'FFFFU;
@@ -187,7 +179,7 @@ static inline void __freeListPushTail(page_t *page, const uint32_t order, const 
 
 static inline void freeListPushHead(page_t *page, const uint32_t order, const uint32_t zone) {
     __freeListPushHead(page, order, zone);
-    incFreeListCount(order, zone);
+    buddy.zones[zone].freeLists[order].freePages++;
 
     setPageOrder(page, order);
     setPageZone(page, zone);
@@ -196,7 +188,7 @@ static inline void freeListPushHead(page_t *page, const uint32_t order, const ui
 
 static inline void freeListPushTail(page_t *page, const uint32_t order, const uint32_t zone) {
     __freeListPushTail(page, order, zone);
-    incFreeListCount(order, zone);
+    buddy.zones[zone].freeLists[order].freePages++;
     
     setPageOrder(page, order);
     setPageZone(page, zone);
@@ -255,8 +247,8 @@ static inline page_t *zoneAllocPage(const uint32_t zone, const uint32_t order) {
     page_t *page = buddy.zones[zone].freeLists[currOrder].dummy.next;
 
     freeListPop(page);
-    decFreeListCount(currOrder, zone);
     setPageAsUsed(page);
+    buddy.zones[zone].freeLists[currOrder].freePages--;
 
     // Now de-coalesce(split) blocks of higher orders than the requested one
     freeListSplitBlocks(page, zone, currOrder, order);
@@ -278,7 +270,7 @@ void *buddyAllocPage(const uint32_t order) {
         if (buddy.zones[currZone].pageCount < requestedPages) continue;
         page_t *newPage = zoneAllocPage(currZone, order);
 
-        if (newPage) return (void *)HHDM_TO_VIRT(newPage);
+        if (newPage) return (void *)newPage;
     }
 
     return NULL;
@@ -311,7 +303,7 @@ void buddyFreePage(const uintptr_t addr) {
             buddyPageZone != currZone) break;
 
         freeListPop(buddyPage);
-        decFreeListCount(buddyPageOrder, buddyPageZone);
+        buddy.zones[buddyPageZone].freeLists[buddyPageOrder].freePages--;
 
         // The index of the new block is the lowest of blockIndex and buddyIndex, so the
         // lower one has the bit corresponding to currOrder position set to 0

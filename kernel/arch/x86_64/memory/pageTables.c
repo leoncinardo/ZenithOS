@@ -28,12 +28,12 @@ I assume 2MB pages are supported.
 
 
 void *translateLinearAddr(const uintptr_t linearAddr) {
-    uint64_t *currentPml = getHighestPml();
+    uintptr_t currentPml = getHighestPml() & PTE_PHYS_MASK;
     size_t currentLevel = getHighestPageMapLevel();
     const bool supports1gbPages = cpuidSupports1gbPages();
 
-    for (; currentLevel && currentPml != NULL; currentLevel--) {
-        uint64_t *selectedPte = (uint64_t *)HHDM_TO_VIRT(((uintptr_t)currentPml & PTE_PHYS_MASK) | getPteOffsetFromLinearAddr(linearAddr, currentLevel));
+    for (; currentLevel && currentPml; currentLevel--) {
+        uint64_t *selectedPte = (uint64_t *)HHDM_TO_VIRT(currentPml | getPteOffsetFromLinearAddr(linearAddr, currentLevel));
         uint64_t pte = *selectedPte;
 
         // Can't translate through an entry that is non-present
@@ -41,14 +41,14 @@ void *translateLinearAddr(const uintptr_t linearAddr) {
 
         // Check if PDPTE/Page-Directory entry references a 1GB/2MB page
         if (((supports1gbPages && currentLevel == 3) || currentLevel == 2) && (pte & PTE_FLAG_PAGE_SIZE)) {
-            const uint64_t mask = (currentLevel == 3) ? 0x000F'FFFF'C000'0000ULL : 0x000F'FFFF'FFE0'0000ULL;
+            const uint64_t mask = (currentLevel == 3) ? 0x3FFF'FFFFULL : 0x001F'FFFFULL;
 
-            return (void *)((pte & mask) | (linearAddr & ~mask));
+            return (void *)((getPtePhysAddr(pte) & ~mask) | (linearAddr & mask));
         }
- 
-        if (currentLevel == 1) return (void *)((pte & PTE_PHYS_MASK) | (linearAddr & ~PTE_PHYS_MASK));
-        
-        currentPml = (uint64_t *)HHDM_TO_VIRT(getPtePhysAddr(pte));
+
+        if (currentLevel == 1) return (void *)(getPtePhysAddr(pte) | (linearAddr & 0x0FFFULL));
+
+        currentPml = getPtePhysAddr(pte);
     }
 
     return NULL;
@@ -57,27 +57,24 @@ void *translateLinearAddr(const uintptr_t linearAddr) {
 
 // *NOTE: virtAddr and physAddr need to be page-aligned
 void pagingMap4kbPage(const uintptr_t virtAddr, const uintptr_t physAddr, const uint64_t flags) {
-    uint64_t *currentPml = getHighestPml();
+    uintptr_t currentPml = getHighestPml() & PTE_PHYS_MASK;
     size_t currentLevel = getHighestPageMapLevel();
     const bool supports1gbPages = cpuidSupports1gbPages();
 
-    for (; currentLevel && currentPml != NULL; currentLevel--) {
-        uint64_t *selectedPte = (uint64_t *)HHDM_TO_VIRT(((uintptr_t)currentPml & PTE_PHYS_MASK) | getPteOffsetFromLinearAddr(virtAddr, currentLevel));
+    for (; currentLevel && currentPml; currentLevel--) {
+        uint64_t *selectedPte = (uint64_t *)HHDM_TO_VIRT(currentPml | getPteOffsetFromLinearAddr(virtAddr, currentLevel));
         uint64_t pte = *selectedPte;
 
         // If any entry is set as non-present it's invalid(not used)
         if (currentLevel > 1 && !(pte & PTE_FLAG_PRESENT)) {
-            void *newPml = (void *)HHDM_TO_VIRT(buddyAllocPage(0));
+            const uintptr_t newPml = (uintptr_t)buddyAllocPage(0);
             if (UNLIKELY(!newPml)) return;
 
-            memset(newPml, 0, MEM_PAGE_SIZE);
-
-            // For PML3/PML2 entries PS(bit 7) must be 0, that's why flagsMask differs
-            const uint64_t flagsMask = (currentLevel == 4) ? 0x8000'0000'0000'00BFULL : 0x8000'0000'0000'003FULL;
+            memset((void *)HHDM_TO_VIRT(newPml), 0, MEM_PAGE_SIZE);
 
             // PTE now needs to reference the new page table
-            *selectedPte = ((uint64_t)newPml & PTE_PHYS_MASK) | (flags & flagsMask) | PTE_FLAG_PRESENT;
-            currentPml = (uint64_t *)HHDM_TO_VIRT(getPtePhysAddr(pte));
+            *selectedPte = ((uint64_t)newPml & PTE_PHYS_MASK) | (flags & 0x8000'0000'0000'003FULL) | PTE_FLAG_PRESENT;
+            currentPml = newPml;
 
             continue;
         }
@@ -86,7 +83,7 @@ void pagingMap4kbPage(const uintptr_t virtAddr, const uintptr_t physAddr, const 
         if (supports1gbPages && (currentLevel == 3) && (pte & PTE_FLAG_PAGE_SIZE)) return;
         if ((currentLevel == 2) && (pte & PTE_FLAG_PAGE_SIZE)) return;
 
-        currentPml = (uint64_t *)HHDM_TO_VIRT(getPtePhysAddr(pte));
+        currentPml = getPtePhysAddr(pte);
 
         if (currentLevel != 1) continue;
 
@@ -101,34 +98,36 @@ void pagingMap4kbPage(const uintptr_t virtAddr, const uintptr_t physAddr, const 
 
 
 void pagingMap2mbPage(const uintptr_t virtAddr, const uintptr_t physAddr, const uint64_t flags) {
-    uint64_t *currentPml = getHighestPml();
+    uintptr_t currentPml = getHighestPml() & PTE_PHYS_MASK;
     size_t currentLevel = getHighestPageMapLevel();
     const bool supports1gbPages = cpuidSupports1gbPages();
 
-    for (; currentLevel >= 2 && currentPml != NULL; currentLevel--) {
-        uint64_t *selectedPte = (uint64_t *)HHDM_TO_VIRT(((uintptr_t)currentPml & PTE_PHYS_MASK) | getPteOffsetFromLinearAddr(virtAddr, currentLevel));
+    for (; currentLevel >= 2 && currentPml; currentLevel--) {
+        uint64_t *selectedPte = (uint64_t *)HHDM_TO_VIRT(currentPml | getPteOffsetFromLinearAddr(virtAddr, currentLevel));
         uint64_t pte = *selectedPte;
 
+        // If any entry is set as non-present it's invalid(not used)
         if (currentLevel > 2 && !(pte & PTE_FLAG_PRESENT)) {
-            void *newPml = (void *)HHDM_TO_VIRT(buddyAllocPage(0));
+            const uintptr_t newPml = (uintptr_t)buddyAllocPage(0);
             if (UNLIKELY(!newPml)) return;
 
-            memset(newPml, 0, MEM_PAGE_SIZE);
+            memset((void *)HHDM_TO_VIRT(newPml), 0, MEM_PAGE_SIZE);
 
-            const uint64_t flagsMask = (currentLevel == 4) ? 0x8000'0000'0000'00BFULL : 0x8000'0000'0000'003FULL;
-
-            *selectedPte = ((uint64_t)newPml & PTE_PHYS_MASK) | (flags & flagsMask) | PTE_FLAG_PRESENT;
-            currentPml = (uint64_t *)HHDM_TO_VIRT(getPtePhysAddr(pte));
+            // PTE now needs to reference the new page table
+            *selectedPte = ((uint64_t)newPml & PTE_PHYS_MASK) | (flags & 0x8000'0000'0000'003FULL) | PTE_FLAG_PRESENT;
+            currentPml = newPml;
 
             continue;
         }
 
+        // Check if PDPTE/Page-Directory entry references a 1GB/2MB page
         if (supports1gbPages && (currentLevel == 3) && (pte & PTE_FLAG_PAGE_SIZE)) return;
 
-        currentPml = (uint64_t *)HHDM_TO_VIRT(getPtePhysAddr(pte));
+        currentPml = getPtePhysAddr(pte);
 
         if (currentLevel != 2) continue;
 
+        // Yyyoooo so we can map a page?!?!
         pte = (physAddr & 0x000F'FFFF'FFE0'0000ULL) | (flags & 0xF800'0000'0000'11FFULL) | PTE_FLAG_PRESENT | PTE_FLAG_PAGE_SIZE;
         *selectedPte = pte;
 
@@ -141,28 +140,28 @@ void pagingMap2mbPage(const uintptr_t virtAddr, const uintptr_t physAddr, const 
 void pagingMap1gbPage(const uintptr_t virtAddr, const uintptr_t physAddr, const uint64_t flags) {
     if (!cpuidSupports1gbPages()) return;
 
-    uint64_t *currentPml = getHighestPml();
+    uintptr_t currentPml = getHighestPml() & PTE_PHYS_MASK;
     size_t currentLevel = getHighestPageMapLevel();
 
-    for (; currentLevel >= 3 && currentPml != NULL; currentLevel--) {
-        uint64_t *selectedPte = (uint64_t *)HHDM_TO_VIRT(((uintptr_t)currentPml & PTE_PHYS_MASK) | getPteOffsetFromLinearAddr(virtAddr, currentLevel));
+    for (; currentLevel >= 3 && currentPml; currentLevel--) {
+        uint64_t *selectedPte = (uint64_t *)HHDM_TO_VIRT(currentPml| getPteOffsetFromLinearAddr(virtAddr, currentLevel));
         uint64_t pte = *selectedPte;
 
+        // If any entry is set as non-present it's invalid(not used)
         if (currentLevel > 3 && !(pte & PTE_FLAG_PRESENT)) {
-            void *newPml = (void *)HHDM_TO_VIRT(buddyAllocPage(0));
+            const uintptr_t newPml = (uintptr_t)buddyAllocPage(0);
             if (UNLIKELY(!newPml)) return;
 
-            memset(newPml, 0, MEM_PAGE_SIZE);
+            memset((void *)HHDM_TO_VIRT(newPml), 0, MEM_PAGE_SIZE);
 
-            const uint64_t flagsMask = (currentLevel == 4) ? 0x8000'0000'0000'00BFULL : 0x8000'0000'0000'003FULL;
-
-            *selectedPte = ((uint64_t)newPml & PTE_PHYS_MASK) | (flags & flagsMask) | PTE_FLAG_PRESENT;
-            currentPml = (uint64_t *)HHDM_TO_VIRT(getPtePhysAddr(pte));
+            // PTE now needs to reference the new page table
+            *selectedPte = ((uint64_t)newPml & PTE_PHYS_MASK) | (flags & 0x8000'0000'0000'003FULL) | PTE_FLAG_PRESENT;
+            currentPml = newPml;
 
             continue;
         }
 
-        currentPml = (uint64_t *)HHDM_TO_VIRT(getPtePhysAddr(pte));
+        currentPml = getPtePhysAddr(pte);
 
         if (currentLevel != 3) continue;
 
@@ -212,9 +211,10 @@ void pagingMapRange(const uintptr_t virtAddr, const uintptr_t physAddr, const si
     uintptr_t virtAddrAligned = ALIGN_DOWN(virtAddr, MEM_PAGE_SIZE);
 
     // Consider the eventual offset, if virtAddr isn't page-aligned
-    size_t sizeAligned = ALIGN_UP(size + (virtAddr - virtAddrAligned), MEM_PAGE_SIZE);
+    // size_t sizeAligned = ALIGN_UP(size + (virtAddr - virtAddrAligned), MEM_PAGE_SIZE);
+    size_t sizeAligned = ALIGN_UP(size, MEM_PAGE_SIZE);
 
-    if (!cpuidSupports1gbPages() || sizeAligned < SIZE_2MB) {
+    if (sizeAligned < SIZE_2MB || (!cpuidSupports1gbPages() && sizeAligned < SIZE_2MB)) {
         size_t mappedSize = SIZE_4KB;
 
         while (sizeAligned) {
@@ -228,7 +228,7 @@ void pagingMapRange(const uintptr_t virtAddr, const uintptr_t physAddr, const si
         return;
     }
 
-    if (!cpuidSupports1gbPages() && sizeAligned < SIZE_1GB) {
+    if (sizeAligned < SIZE_1GB || (!cpuidSupports1gbPages() && sizeAligned < SIZE_1GB)) {
         while (sizeAligned) {
             size_t mappedSize = SIZE_4KB;
 

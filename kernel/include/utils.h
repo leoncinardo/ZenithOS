@@ -37,9 +37,9 @@
 #define IS_POW2(x) ((!!(x)) && (((x) & ((x) - 1)) == 0))
 #define LOG2(x) ((unsigned)(63 - __builtin_clzll((x))))
 
-#define HHDM_OFFSET 0xFFFF'FFFF'8000'0000ULL
-#define HHDM_TO_VIRT(address) ((uintptr_t)address + HHDM_OFFSET)
-#define HHDM_TO_PHYS(address) ((uintptr_t)address - HHDM_OFFSET)
+#define HHDM_OFFSET 0xFFFF'8000'0000'0000ULL
+#define HHDM_TO_VIRT(address) ((uintptr_t)(address) + HHDM_OFFSET)
+#define HHDM_TO_PHYS(address) ((uintptr_t)(address) - HHDM_OFFSET)
 
 
 

@@ -24,20 +24,20 @@ static inline uint64_t msrRead(const uint32_t msr) {
         "rdmsr"
         : "=a"(low), "=d"(high)
         : "c" (msr)
-        :
+        : "memory"
     );
 
     return ((uint64_t)high << UINT32_WIDTH) | low;
 }
 
 static inline void msrWrite(const uint32_t msr, uint64_t value) {
-    uint32_t low = (uint32_t)(value & 0xFFFF'FFFF);
-    uint32_t high = (uint32_t)(value >> UINT32_WIDTH);
+    uint32_t low = value & 0xFFFF'FFFF;
+    uint32_t high = value >> UINT32_WIDTH;
 
     asm volatile(
         "wrmsr"
         : 
         : "a"(low), "d"(high), "c" (msr)
-        :
+        : "memory"
     );
 }

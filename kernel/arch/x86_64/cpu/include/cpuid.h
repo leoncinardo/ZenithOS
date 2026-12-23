@@ -12,12 +12,23 @@ typedef struct {
 } cpuid_regs_t;
 
 
-#define CPUID_INFO_VENDOR 0
-#define CPUID_INFO_HYPERVISOR 4
-#define CPUID_INFO_EXTENDED 7
+enum cpuVendor {
+    CPU_VENDOR_INTEL,
+    CPU_VENDOR_AMD,
+    CPU_VENDOR_ZHAOXIN,
+    CPU_VENDOR_UMC
+};
+
+enum hypervisorVendor {
+    CPU_HYPERVISOR_LINUX_KVM,
+    CPU_HYPERVISOR_QEMU,
+    CPU_HYPERVISOR_VIRTUALBOX,
+    CPU_HYPERVISOR_VMWARE,
+    CPU_HYPERVISOR_XEN,
+    CPU_HYPERVISOR_NETBSD_NVMM
+};
 
 
-extern uint32_t cpuidDetectSupport(void);
 
 bool cpuidIsHypervisor(void);
 bool cpuidSupportsMsr(void);
