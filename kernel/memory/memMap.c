@@ -12,21 +12,16 @@
 #include <include/assert.h>
 
 
-uint64_t hhdmOffset;
+uint64_t bootHhdmOffset;
 static uintptr_t highestMemAddr;
 static uint64_t totalMemory = 0;
 uint64_t totalUsableMemory = 0;
 
 
-uint64_t getHhdmOffset(void) {
-    return hhdmOffset;
-}
-
 
 uintptr_t getHighestMemAddr(void) {
     return highestMemAddr;
 }
-
 
 uint64_t getTotalMem(void) {
     return totalMemory;
@@ -58,7 +53,7 @@ void memMapInit(void) {
     ASSERT(limineMemmapRequest.response && limineHhdmRequest.response && limineExecAddrRequest.response);
 
     struct limine_memmap_entry **memmapEntries = limineMemmapRequest.response->entries;
-    hhdmOffset = limineHhdmRequest.response->offset;
+    bootHhdmOffset = limineHhdmRequest.response->offset;
 
 	for (size_t i = 0; i < limineMemmapRequest.response->entry_count; i++) {
         const uint64_t entryType = memmapEntries[i]->type;

@@ -1,4 +1,5 @@
 
+OUTPUT_ARCH(i386:x86-64)
 OUTPUT_FORMAT(elf64-x86-64)
 
 ENTRY(kernelMain)
@@ -6,36 +7,46 @@ ENTRY(kernelMain)
 /* Define the program headers so the bootloader gives us the right MMU permissions */
 PHDRS
 {
-    limine_requests PT_LOAD FLAGS((1 << 1) | (1 << 2));
-    text PT_LOAD FLAGS((1 << 0) | (1 << 2));
+    limine_requests PT_LOAD FLAGS((1 << 2) | (1 << 1));
+    text PT_LOAD FLAGS((1 << 2) | (1 << 0));
     rodata PT_LOAD FLAGS((1 << 2));
-    data PT_LOAD FLAGS((1 << 1) | (1 << 2));
+    data PT_LOAD FLAGS((1 << 2) | (1 << 1));
 }
 
 SECTIONS
 {
     . = 0xffffffff80000000;
 
-    K_MEMORY_START_PTR = .;
+    K_MEMORY_START = .;
 
-    /* Define a section containing Limine requests with its own PHDR */
     .limine_requests : {
+        K_LIMINE_REQUESTS_START = .;
+
         KEEP(*(.limine_requests_start))
         KEEP(*(.limine_requests))
         KEEP(*(.limine_requests_end))
+
+        K_LIMINE_REQUESTS_END = .;
     } :limine_requests
 
-    /* Move to the next memory page */
     . = ALIGN(CONSTANT(MAXPAGESIZE));
 
     .text : {
+        K_TEXT_START = .;
+
         *(.text .text.*)
+
+        K_TEXT_END = .;
     } :text
 
     . = ALIGN(CONSTANT(MAXPAGESIZE));
 
     .rodata : {
+        K_RODATA_START = .;
+
         *(.rodata .rodata.*)
+
+        K_RODATA_END = .;
     } :rodata
 
     /* Add a .note.gnu.build-id output section in case a build ID flag */
@@ -57,7 +68,11 @@ SECTIONS
     } :data
 
     .data : {
+        K_DATA_START = .;
+
         *(.data .data.*)
+
+        K_DATA_END = .;
     } :data
 
     .bss : {
@@ -65,11 +80,11 @@ SECTIONS
         *(COMMON)
     } :data
 
-    K_MEMORY_END_PTR = .;
-
     /* Discard .note.* and .eh_frame* since they may cause issues on some hosts */
     /DISCARD/ : {
         *(.eh_frame*)
         *(.note .note.*)
     }
+
+    K_MEMORY_END = .;
 }

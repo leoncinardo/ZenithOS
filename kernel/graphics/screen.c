@@ -6,6 +6,7 @@
 #include <graphics/include/screen.h>
 #include <graphics/include/print.h>
 #include <graphics/include/font.h>
+
 #include <arch/x86_64/include/specifics.h>
 #include <limine/include/limineRequests.h>
 
@@ -17,8 +18,9 @@
 
 extern const struct fontStruct font8x16;
 
+struct limine_framebuffer *framebuffer;
+
 struct {
-    struct limine_framebuffer *framebuffer;
     uint32_t *bufferPtr;
     uint32_t bpp;
     uint64_t width;
@@ -39,23 +41,6 @@ static uint32_t ansiCode = 0;
 static const uint8_t textLogo[] = "\n ░▀▀█░█▀▀░█▀█░▀█▀░▀█▀░█░█░█▀█░█▀▀\n ░▄▀░░█▀▀░█░█░░█░░░█░░█▀█░█░█░▀▀█\n ░▀▀▀░▀▀▀░▀░▀░▀▀▀░░▀░░▀░▀░▀▀▀░▀▀▀\n\n";
 
 
-
-static void screenScrollLine(void) {
-    const size_t fontHeight = fontInfo.height;
-    const size_t height = bufferCtx.height;
-    const size_t width = bufferCtx.width;
-    const size_t rowSize = width * sizeof(uint32_t);
-
-    void *dest = (void *)bufferCtx.bufferPtr;
-    void *start = (void *)((uintptr_t)dest + fontHeight * rowSize);
-    memmove(dest, start, (height - fontHeight) * rowSize);
-
-    start = (void *)((uintptr_t)dest + (height - fontHeight) * rowSize);
-    memset(start, 0, fontHeight * rowSize);
-
-    textPosX = 0;
-    textPosY -= fontHeight;
-}
 
 
 void screenDrawRectangle(const uint32_t posX, const uint32_t posY, const uint32_t width, const uint32_t height, const uint32_t colour) {
@@ -239,21 +224,21 @@ int __kPrintf(const char *format, ...) {
 
 
 void screenInit(void) {
-    ASSERT(limineFramebufferRequest.response || limineFramebufferRequest.response->framebuffer_count);
+    if (!limineFramebufferRequest.response || !limineFramebufferRequest.response->framebuffer_count) archHalt();
 
     // We want a framebuffer with 32 bpp
     for (size_t i = 0; i < limineFramebufferRequest.response->framebuffer_count; i++) {
         if (limineFramebufferRequest.response->framebuffers[i]->bpp != 32) continue;
 
-        bufferCtx.framebuffer = limineFramebufferRequest.response->framebuffers[i];
-        bufferCtx.bufferPtr = bufferCtx.framebuffer->address;
-        bufferCtx.width = bufferCtx.framebuffer->width;
-        bufferCtx.height = bufferCtx.framebuffer->height;
-        bufferCtx.bpp = bufferCtx.framebuffer->bpp / 32;
-        bufferCtx.pitch = bufferCtx.framebuffer->pitch / sizeof(uint32_t);
+        framebuffer = limineFramebufferRequest.response->framebuffers[i];
+        bufferCtx.bufferPtr = framebuffer->address;
+        bufferCtx.width = framebuffer->width;
+        bufferCtx.height = framebuffer->height;
+        bufferCtx.bpp = framebuffer->bpp / 32;
+        bufferCtx.pitch = framebuffer->pitch / sizeof(uint32_t);
     }
 
-    ASSERT(bufferCtx.framebuffer);
+    if (!framebuffer) archHalt();
 
     fontInfo.bitmap = font8x16.bitmap;
     fontInfo.width = font8x16.width;

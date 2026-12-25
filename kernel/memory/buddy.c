@@ -21,6 +21,7 @@ TODO:
 */
 
 
+#include "arch/x86_64/include/specifics.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -33,6 +34,7 @@ TODO:
 #include <include/utils.h>
 #include <include/assert.h>
 #include <include/string.h>
+#include <include/kernelSymbols.h>
 
 #include <graphics/include/print.h>
 
@@ -59,33 +61,28 @@ static struct {
 } buddy = {0};
 
 
-extern const uint64_t K_MEMORY_START_PTR[];
-extern const uint64_t K_MEMORY_END_PTR[];
-
-extern uint64_t hhdmOffset;
+extern uint64_t bootHhdmOffset;
 extern uint64_t totalUsableMemory;
 
 // I'll keep variables of the page frame array here, instead of inside of the buddy struct, because I can
-static page_t *pfArray = NULL;
-static uintptr_t pfArrayBase;
-static size_t pfArraySizeRaw;
-static size_t pfArraySize;
+page_t *pfArray = NULL;
+uintptr_t pfArrayBase;
+size_t pfArraySizeRaw;
+size_t pfArraySize;
 
 
+// static inline uint64_t roundUpPow2(const uint64_t num) {
+//     if (num == UINT64_MAX) {
+//         return 0;
 
-// -- Helper functions --
+//     } else if (num <= 1) {
+//         return 1; // I don't think this check is needed. We'll see
 
+//     } else return 1ULL << (64 - __builtin_clzll(num - 1));
+// }
 
-
-static inline uint64_t roundUpPow2(const uint64_t num) {
-    if (num == UINT64_MAX) {
-        return 0;
-
-    } else if (num <= 1) {
-        return 1; // I don't think this check is needed. We'll see
-
-    } else return 1ULL << (64 - __builtin_clzll(num - 1));
-}
+// Needed because the HHDM offset used by Limine may differ
+// from the one we are using after initializing virtual memory
 
 
 
@@ -241,15 +238,15 @@ static inline page_t *zoneAllocPage(const uint32_t zone, const uint32_t order) {
     uint32_t currOrder = order;
 
     // Is free list empty?
-    while (!buddy.zones[zone].freeLists[currOrder].freePages && currOrder < MAX_ORDER) currOrder++;
+    while (currOrder < MAX_ORDER && !buddy.zones[zone].freeLists[currOrder].freePages) currOrder++;
     if (UNLIKELY(currOrder >= MAX_ORDER)) return NULL;
 
     page_t *page = buddy.zones[zone].freeLists[currOrder].dummy.next;
-
+    
     freeListPop(page);
     setPageAsUsed(page);
     buddy.zones[zone].freeLists[currOrder].freePages--;
-
+    
     // Now de-coalesce(split) blocks of higher orders than the requested one
     freeListSplitBlocks(page, zone, currOrder, order);
 
@@ -266,11 +263,11 @@ void *buddyAllocPage(const uint32_t order) {
 
     // Reserve all pages in ZONE_DMA. If a page in that zone is needed it
     // must be requested directly
-    for (uint32_t currZone = ZONE_COUNT; currZone > ZONE_DMA; --currZone) {
+    for (uint32_t currZone = ZONE_COUNT - 1; currZone > ZONE_DMA; --currZone) {
         if (buddy.zones[currZone].pageCount < requestedPages) continue;
         page_t *newPage = zoneAllocPage(currZone, order);
 
-        if (newPage) return (void *)newPage;
+        if (newPage) return (void *)((uintptr_t)(newPage - pfArray) << PAGE_SIZE_EXP);
     }
 
     return NULL;
@@ -411,7 +408,7 @@ void buddyInit(void) {
         if (memmapEntries[i]->length < pfArraySize) continue;
 
         pfArrayBase = memmapEntries[i]->base;
-        pfArray = (page_t *)memset((void *)(pfArrayBase + getHhdmOffset()), 0, pfArraySizeRaw);
+        pfArray = (page_t *)memset((void *)(pfArrayBase + bootHhdmOffset), 0, pfArraySizeRaw);
 
         break;
     }
@@ -459,7 +456,7 @@ void buddyInit(void) {
 
 
     kPrintf("\n" KLOG_INFO "%llu KB of memory detected, %llu KB usable\n", getTotalMem() >> 10, totalUsableMemory >> 10);
-    kPrintf("\t | size of kernel = %#llu KB\n", ((uint64_t)&K_MEMORY_END_PTR - (uint64_t)&K_MEMORY_START_PTR) >> 10);
+    kPrintf("\t | size of kernel = %#llu KB\n", ((uintptr_t)K_MEMORY_END - (uintptr_t)K_MEMORY_START) >> 10);
     kPrintf("\t | size of page frame array = %#llu KB\n", pfArraySizeRaw >> 10);
 
     kPrintf("\t > Zones <\n");

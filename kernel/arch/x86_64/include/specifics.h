@@ -4,6 +4,9 @@
 #include <stdint.h>
 
 
+#define MSR_IA_32_PAT 0x277
+
+
 static inline void archEnableInterrupts(void) {
     asm volatile("sti" ::: "memory");
 }
