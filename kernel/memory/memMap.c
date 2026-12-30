@@ -51,6 +51,8 @@ void memmapReclaimMem(void) {
         memmap.start[i].type = MEMMAP_USABLE;
         totalUsableMem += memmap.start[i].size;
     }
+
+    kPrintf("\n" KLOG_INFO "reclaimed %llu KiB of memory\n", (totalUsableMem - usableMemBeforeReclaim) >> 10);
 }
 
 

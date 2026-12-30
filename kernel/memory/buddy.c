@@ -389,7 +389,7 @@ void buddyInit(void) {
         const uintptr_t entryEnd = ALIGN_DOWN(memmap.start[i].base + memmap.start[i].size, MEM_PAGE_SIZE);
 
         // Skip the memory area occupied by the bump allocator
-        if (bumpAllocBase >= currAddr && currAddr < bumpLastUsedAddr) currAddr = ALIGN_UP(bumpLastUsedAddr, MEM_PAGE_SIZE);
+        if (currAddr >= bumpAllocBase && currAddr < bumpLastUsedAddr) currAddr = ALIGN_UP(bumpLastUsedAddr, MEM_PAGE_SIZE);
 
         if (currAddr >= entryEnd) continue;
 
@@ -407,7 +407,6 @@ void buddyInit(void) {
     }
 
 
-    kPrintf("\n" KLOG_INFO "reclaimed %llu KiB of memory\n", (totalUsableMem - usableMemBeforeReclaim) >> 10);
     kPrintf(KLOG_INFO "%llu KiB of memory detected, %llu KiB usable\n", totalMem >> 10, totalUsableMem >> 10);
     kPrintf("\t | size of kernel = %#llu KiB\n", ((uintptr_t)K_MEMORY_END - (uintptr_t)K_MEMORY_START) >> 10);
     kPrintf("\t | size of page frame array = %#llu KiB\n", pfArraySizeRaw >> 10);
