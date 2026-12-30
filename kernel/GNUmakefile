@@ -103,7 +103,8 @@ override CFLAGS += \
 
 override CPPFLAGS := \
 	-nostdinc \
-	-I . \
+	-I $(INCLUDE_DIR) \
+	-I uACPI/include \
 	-I limine/limine-protocol/include \
 	-isystem freestnd-c-hdrs-0bsd/include \
 	$(CPPFLAGS) \
@@ -183,13 +184,18 @@ endif
 override ALL_FILES := $(shell find -L . \( \
 		-path "*/arch" -o \
 		-path "arch" -o \
+		-path "*/$(BUILD_DIR)" -o \
 		-path "$(BUILD_DIR)" -o \
+		-path "*/freestnd-c-hdrs-0bsd" -o \
 		-path "freestnd-c-hdrs-0bsd" -o \
+		-path "*/uACPI" -o \
+		-path "uACPI" -o \
+		-path "*/limine/limine-protocol" \
 		-path "limine/limine-protocol" \) -prune \
 	-o -type f -print 2>/dev/null | sed "s|^\./||" | LC_ALL=C sort -u)
 
-# Add architecture specific files
-override ALL_FILES += $(shell find -L arch/$(ARCH) -type f 2>/dev/null | sed "s|^\./||" | LC_ALL=C sort -u)
+# Add architecture specific files, uACPI sources
+override ALL_FILES += $(shell find -L arch/$(ARCH) uACPI/source -type f 2>/dev/null | sed "s|^\./||" | LC_ALL=C sort -u)
 
 # Filter by file type
 override C_FILES := $(filter %.c, $(ALL_FILES))
@@ -263,10 +269,13 @@ getDeps:
 	@test -d freestanding-lgrt || \
 		git clone --depth 1 https://github.com/osdev0/freestanding-lgrt.git ./freestanding-lgrt
 	
-	@test -f graphics/include/nanoprintf.h || \
+	@test -d uACPI || \
+		git clone --depth 1 https://github.com/uACPI/uACPI.git ./uACPI
+	
+	@test -f include/graphics/nanoprintf.h || \
 		curl --progress-bar --fail --fail-early --retry 2 -L \
 		https://raw.githubusercontent.com/charlesnicholson/nanoprintf/main/nanoprintf.h \
-        -o graphics/include/nanoprintf.h
+        -o include/graphics/nanoprintf.h
 
 
 .PHONY: clean

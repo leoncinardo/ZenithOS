@@ -3,20 +3,18 @@
 #include <stddef.h>
 #include <stdarg.h>
 
-#include <graphics/include/screen.h>
-#include <graphics/include/print.h>
-#include <graphics/include/font.h>
+#include <graphics/screen.h>
+#include <graphics/print.h>
+#include <graphics/font.h>
 
-#include <arch/x86_64/include/specifics.h>
-#include <limine/include/limineRequests.h>
+#include <x86_64/specifics.h>
+#include <limine/bootloader.h>
 
-#include <include/string.h>
-#include <include/assert.h>
+#include <string.h>
 
 #define NANOPRINTF_IMPLEMENTATION
-#include <graphics/include/nanoprintf.h>
+#include <graphics/nanoprintf.h>
 
-extern const struct fontStruct font8x16;
 
 struct limine_framebuffer *framebuffer;
 
@@ -94,7 +92,7 @@ static void getColourFromAnsiCode(void) {
 
 // Nanoprintf doesn't provide a way to draw characters, we need to do it ourselves
 // I don't really know what to do with the second attribute
-static void drawChar(int charToDraw, [[gnu::unused]] void *context) {
+void drawChar(int charToDraw, [[gnu::unused]] void *context) {
     const uint8_t c = (uint8_t)charToDraw;
     const uint8_t fontWidth = fontInfo.width;
     const uint8_t fontHeight = fontInfo.height;
@@ -224,8 +222,6 @@ int __kPrintf(const char *format, ...) {
 
 
 void screenInit(void) {
-    if (!limineFramebufferRequest.response || !limineFramebufferRequest.response->framebuffer_count) archHalt();
-
     // We want a framebuffer with 32 bpp
     for (size_t i = 0; i < limineFramebufferRequest.response->framebuffer_count; i++) {
         if (limineFramebufferRequest.response->framebuffers[i]->bpp != 32) continue;

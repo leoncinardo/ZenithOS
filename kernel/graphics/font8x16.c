@@ -1,6 +1,6 @@
 
 #include <stdint.h>
-#include <graphics/include/font.h>
+#include <graphics/font.h>
 
 // Font took from https://files.osdev.org/mirrors/geezer/osd/graphics/modes.c
 static const uint8_t font8x16Bitmap[4096] = {

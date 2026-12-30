@@ -1,7 +1,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include <include/string.h>
+#include <string.h>
 
 // For a faster to string algoritm see: https://medium.com/data-science/34-faster-integer-to-string-conversion-algorithm-c72453d25352
 

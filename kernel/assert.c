@@ -1,8 +1,8 @@
 
 #include <stdint.h>
-#include <include/assert.h>
-#include <arch/x86_64/include/specifics.h>
-#include <graphics/include/print.h>
+#include <assert.h>
+#include <x86_64/specifics.h>
+#include <graphics/print.h>
 
 
 extern void dumpRegisters(void);

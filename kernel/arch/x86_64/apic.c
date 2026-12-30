@@ -1,6 +1,6 @@
 
-#include <arch/x86_64/include/apic.h>
-#include <arch/x86_64/include/pic.h>
+#include <x86_64/apic.h>
+#include <x86_64/pic.h>
 
 
 void lapicInit(void) {

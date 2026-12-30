@@ -1,8 +1,8 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include <arch/x86_64/cpu/include/isr.h>
-#include <graphics/include/print.h>
+#include <x86_64/cpu/isr.h>
+#include <graphics/print.h>
 
 
 static const char *isrExceptionsNames[] = {

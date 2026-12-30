@@ -2,30 +2,24 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#include <memory/include/memMap.h>
+#include <memory/memMap.h>
+#include <memory/bumpAlloc.h>
 
 #include <limine.h>
-#include <limine/include/limineRequests.h>
+#include <limine/bootloader.h>
 
-#include <graphics/include/print.h>
-#include <include/utils.h>
-#include <include/assert.h>
+#include <x86_64/specifics.h>
 
-
-uint64_t bootHhdmOffset;
-static uintptr_t highestMemAddr;
-static uint64_t totalMemory = 0;
-uint64_t totalUsableMemory = 0;
+#include <graphics/print.h>
+#include <utils.h>
 
 
+uintptr_t highestMemAddr;
+size_t totalMem = 0;
+size_t totalUsableMem = 0;
+size_t usableMemBeforeReclaim = 0;
 
-uintptr_t getHighestMemAddr(void) {
-    return highestMemAddr;
-}
-
-uint64_t getTotalMem(void) {
-    return totalMemory;
-}
+struct memmap memmap;
 
 
 void memMapPrint(void) {
@@ -49,28 +43,47 @@ void memMapPrint(void) {
 }
 
 
+void memmapReclaimMem(void) {
+    for (size_t i = 0; i < memmap.entryCount; i++) {
+        if (memmap.start[i].type != MEMMAP_BOOT_RECLAIMABLE) continue;
+
+        // Can't merge entries that are usable since memmap.base is an array
+        memmap.start[i].type = MEMMAP_USABLE;
+        totalUsableMem += memmap.start[i].size;
+    }
+}
+
+
 void memMapInit(void) {
-    ASSERT(limineMemmapRequest.response && limineHhdmRequest.response && limineExecAddrRequest.response);
-
     struct limine_memmap_entry **memmapEntries = limineMemmapRequest.response->entries;
-    bootHhdmOffset = limineHhdmRequest.response->offset;
+    const size_t entryCount = limineMemmapRequest.response->entry_count;
 
-	for (size_t i = 0; i < limineMemmapRequest.response->entry_count; i++) {
-        const uint64_t entryType = memmapEntries[i]->type;
+    memmap.start = bumpAlloc(entryCount * sizeof(struct memmapEntry), sizeof(struct memmapEntry));
+    memmap.entryCount = entryCount;
+
+	for (size_t i = 0; i < entryCount; i++) {
+        const uintptr_t entryBase = memmapEntries[i]->base;
         const size_t entrySize = memmapEntries[i]->length;
+        const uint64_t entryType = memmapEntries[i]->type;
 
-        if (!entrySize) continue;
+        memmap.start[i] = (memmapEntry_t) {
+            .base = entryBase,
+            .size = entrySize,
+            .type = entryType
+        };
+
         if (entryType != LIMINE_MEMMAP_USABLE &&
             entryType != LIMINE_MEMMAP_BOOTLOADER_RECLAIMABLE &&
             entryType != LIMINE_MEMMAP_ACPI_RECLAIMABLE) continue;
 
-        totalMemory += entrySize;
+        totalMem += entrySize;
 
-        const uintptr_t tempHighestAddr = memmapEntries[i]->base + entrySize;
+        const uintptr_t tempHighestAddr = entryBase + entrySize;
         if (tempHighestAddr > highestMemAddr) highestMemAddr = tempHighestAddr;
-        
-		if (entryType == LIMINE_MEMMAP_USABLE) totalUsableMemory += entrySize;
+
+		if (entryType == LIMINE_MEMMAP_USABLE) totalUsableMem += entrySize;
 	}
 
     highestMemAddr = ALIGN_UP(highestMemAddr, SIZE_4KB);
+    usableMemBeforeReclaim = totalUsableMem;
 }

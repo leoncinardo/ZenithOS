@@ -1,8 +1,7 @@
 
 #include <stdint.h>
-#include <stddef.h>
-#include <arch/x86_64/cpu/include/gdt.h>
-#include <arch/x86_64/cpu/include/idt.h>
+#include <x86_64/cpu/gdt.h>
+#include <x86_64/cpu/idt.h>
 
 
 typedef struct [[gnu::packed]] {

@@ -13,3 +13,7 @@ extern volatile struct limine_memmap_request limineMemmapRequest;
 extern volatile struct limine_hhdm_request limineHhdmRequest;
 
 extern volatile struct limine_framebuffer_request limineFramebufferRequest;
+
+extern volatile struct limine_rsdp_request limineRsdpRequest;
+
+void bootloaderValidate(void);

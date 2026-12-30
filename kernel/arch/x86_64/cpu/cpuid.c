@@ -1,13 +1,11 @@
 
 #include <stdint.h>
 
-#include <arch/x86_64/cpu/include/cpuid.h>
+#include <x86_64/cpu/cpuid.h>
+#include <x86_64/specifics.h>
 
-#include <include/utils.h>
-#include <include/string.h>
-#include <include/assert.h>
-
-#include <graphics/include/print.h>
+#include <utils.h>
+#include <string.h>
 
 
 static uint32_t cpuidStandardLeafMax;
@@ -151,7 +149,7 @@ static void cpuidSetup(void) {
 
 
 void cpuidInit(void) {
-    ASSERT(UNLIKELY(cpuidDetectSupport()));
+    if (UNLIKELY(!cpuidDetectSupport())) archHalt();
 
     cpuidSetup();
 

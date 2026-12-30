@@ -2,8 +2,9 @@
 #pragma once
 
 #include <stdint.h>
-#include <include/utils.h>
+#include <utils.h>
 
+#define HIGHEST_PML_LEVEL 4
 #define PTE_PHYS_MASK 0x000F'FFFF'FFFF'F000ULL
 
 
@@ -45,11 +46,6 @@ static inline void tlbFlush(const uintptr_t virtAddr) {
 // To be updated when 5-level paging support is implemented
 static inline uint64_t getHighestPml(void) {
     return cr3Read();
-}
-
-
-static inline uint64_t getHighestPageMapLevel(void) {
-    return 4;
 }
 
 

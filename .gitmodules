@@ -4,3 +4,6 @@
 [submodule "kernel/freestanding-lgrt"]
 	path = kernel/freestanding-lgrt
 	url = https://github.com/osdev0/freestanding-lgrt
+[submodule "kernel/uACPI"]
+	path = kernel/uACPI
+	url = https://github.com/uACPI/uACPI

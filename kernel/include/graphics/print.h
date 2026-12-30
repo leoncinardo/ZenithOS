@@ -22,7 +22,7 @@
 #define NANOPRINTF_USE_DIVISION_FREE_CONVERSION 0
 
 #include <stdint.h>
-#include <graphics/include/nanoprintf.h>
+#include <graphics/nanoprintf.h>
 
 
 // -- Colours and other definitions --

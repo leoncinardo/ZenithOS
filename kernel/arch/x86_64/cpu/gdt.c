@@ -3,7 +3,7 @@
 // those I already put, eg: kernel data read-only
 
 #include <stdint.h>
-#include <arch/x86_64/cpu/include/gdt.h>
+#include <x86_64/cpu/gdt.h>
 
 
 typedef struct [[gnu::packed]] gdtEntryStruct {

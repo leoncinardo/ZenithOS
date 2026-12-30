@@ -13,25 +13,24 @@ Virtual mem layout of higher half:
 */
 
 
-#include "include/utils.h"
 #include <stdint.h>
 
-#include <limine/include/limineRequests.h>
+#include <limine/bootloader.h>
 
-#include <arch/x86_64/memory/include/paging.h>
-#include <arch/x86_64/memory/include/pageTables.h>
-#include <arch/x86_64/memory/include/pagingUtils.h>
-#include <arch/x86_64/include/specifics.h>
-#include <arch/x86_64/cpu/include/cpuid.h>
+#include <x86_64/memory/paging.h>
+#include <x86_64/memory/pageTables.h>
+#include <x86_64/memory/pagingUtils.h>
+#include <x86_64/specifics.h>
+#include <x86_64/cpu/cpuid.h>
 
-#include <memory/include/memMap.h>
-#include <memory/include/buddy.h>
+#include <memory/memMap.h>
+#include <memory/buddy.h>
 
-#include <include/assert.h>
-#include <include/string.h>
-#include <include/kernelSymbols.h>
+#include <assert.h>
+#include <string.h>
+#include <kernelSymbols.h>
 
-#include <graphics/include/print.h>
+#include <graphics/print.h>
 
 
 
@@ -45,7 +44,6 @@ enum memTypesPat : uint64_t {
 };
 
 
-extern uint64_t bootHhdmOffset;
 extern struct limine_framebuffer *framebuffer;
 
 [[gnu::aligned (SIZE_4KB)]] static uint64_t pml4[512] = {0};
@@ -105,7 +103,7 @@ void pagingInit(void) {
 
     /* The kernel is mapped to base address 0xFFFFFFFF80000000, which is inside the region
        mapped by the last PML4E till the end, so the kernel has 2GB of virtual space to sit on.
-       Maybe by parsing ELF headers I can map all sections next to each other. */ 
+       *NOTE: Maybe by parsing ELF headers I can map all sections next to each other. */ 
     pagingMapRange(pml4Phys, 0xFFFF'FFFF'8000'0000ULL, kPhysBase, (uintptr_t)K_MEMORY_END - (uintptr_t)K_MEMORY_START, PTE_FLAG_WRITABLE);
     
     // Map framebuffer
@@ -114,6 +112,5 @@ void pagingInit(void) {
                    (PTE_FLAG_WRITABLE | PTE_FLAG_PWT));
 
     cr3Write(pml4Phys);
-
     kPrintf(KLOG_INFO "4-level paging initialized!\n");
 }

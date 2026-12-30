@@ -1,19 +1,21 @@
 
-#include <limine.h>
-#include <limine/include/limineRequests.h>
+#include <limine/bootloader.h>
 
-#include <arch/x86_64/include/specifics.h>
-#include <arch/x86_64/include/serial.h>
-#include <arch/x86_64/memory/include/paging.h>
-#include <arch/x86_64/cpu/include/gdt.h>
-#include <arch/x86_64/cpu/include/idt.h>
-#include <arch/x86_64/cpu/include/cpuid.h>
+#include <x86_64/specifics.h>
+#include <x86_64/cpu/gdt.h>
+#include <x86_64/cpu/idt.h>
+#include <x86_64/cpu/cpuid.h>
+#include <x86_64/serial.h>
+#include <x86_64/memory/paging.h>
 
-#include <graphics/include/screen.h>
-#include <graphics/include/print.h>
+#include <graphics/screen.h>
+#include <graphics/print.h>
 
-#include <memory/include/memMap.h>
-#include <memory/include/buddy.h>
+#include <memory/bumpAlloc.h>
+#include <memory/memMap.h>
+#include <memory/buddy.h>
+
+#include <uacpi.h>
 
 extern void sseInit(void);
 
@@ -22,23 +24,25 @@ extern void sseInit(void);
 [[gnu::section (".entry"), gnu::noreturn]] void kernelMain(void) {
     archDisableInterrupts();
 
-    // If Limine revisions don't match we have quite a problem
-    if (LIMINE_BASE_REVISION_SUPPORTED(limineBaseRevision) == false) archHalt();
-
     sseInit();
-    gdtInit();
-    idtInit();
-    serialInit();
 
-    archEnableInterrupts();
+    bootloaderValidate();
 
     screenInit();
     screenDrawLogo();
 
+    gdtInit();
+    idtInit();
     cpuidInit();
+    serialInit();
+    
+    archEnableInterrupts();
+    
     kPrintf("\x1b[33mCPU\x1b[37m > %s\n", cpuidGetCpuBrandString());
 
+    bumpAllocatorInit();
     memMapInit();
+    memmapReclaimMem();
     buddyInit();
     pagingInit();
 

@@ -9,3 +9,5 @@ struct fontStruct {
     uint8_t height;
 
 };
+
+extern const struct fontStruct font8x16;

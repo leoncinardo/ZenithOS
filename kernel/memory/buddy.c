@@ -21,22 +21,21 @@ TODO:
 */
 
 
-#include "arch/x86_64/include/specifics.h"
 #include <stdint.h>
 #include <stddef.h>
 
-#include <memory/include/buddy.h>
-#include <memory/include/memMap.h>
+#include <memory/buddy.h>
+#include <memory/memMap.h>
+#include <memory/bumpAlloc.h>
 
 #include <limine.h>
-#include <limine/include/limineRequests.h>
+#include <limine/bootloader.h>
 
-#include <include/utils.h>
-#include <include/assert.h>
-#include <include/string.h>
-#include <include/kernelSymbols.h>
+#include <utils.h>
+#include <string.h>
+#include <kernelSymbols.h>
 
-#include <graphics/include/print.h>
+#include <graphics/print.h>
 
 
 
@@ -61,28 +60,11 @@ static struct {
 } buddy = {0};
 
 
-extern uint64_t bootHhdmOffset;
-extern uint64_t totalUsableMemory;
-
 // I'll keep variables of the page frame array here, instead of inside of the buddy struct, because I can
 page_t *pfArray = NULL;
 uintptr_t pfArrayBase;
 size_t pfArraySizeRaw;
 size_t pfArraySize;
-
-
-// static inline uint64_t roundUpPow2(const uint64_t num) {
-//     if (num == UINT64_MAX) {
-//         return 0;
-
-//     } else if (num <= 1) {
-//         return 1; // I don't think this check is needed. We'll see
-
-//     } else return 1ULL << (64 - __builtin_clzll(num - 1));
-// }
-
-// Needed because the HHDM offset used by Limine may differ
-// from the one we are using after initializing virtual memory
 
 
 
@@ -99,10 +81,6 @@ static inline uint64_t findBuddyPfn(const uint64_t pfn, const uint32_t order) {
 
 static inline page_t *getPageFromPfn(const uint64_t pfn) {
     return &pfArray[pfn];
-}
-
-static inline page_t *getPageFromFreeList(const uint32_t order, const uint32_t zone) {
-    return buddy.zones[zone].freeLists[order].dummy.next;
 }
 
 
@@ -134,18 +112,11 @@ static inline void clearPageFlags(page_t *page, const uint32_t flags) {
     page->flags &= ~flags;
 }
 
-static inline void setPageFlags(page_t *page, const uint32_t flags) {
-    page->flags |= flags;
-}
-
 
 static inline void freeListPop(page_t *page) {
     // Note that it works even for the dummy node
     page->prev->next = page->next;
     page->next->prev = page->prev;
-
-    // page->prev = NULL;
-    // page->next = NULL;
 }
 
 // Since replacing the dummy node as the "artificial" head of the free list would be bad,
@@ -357,63 +328,40 @@ void addRegionToZone(const uint32_t zone, uintptr_t regionStart, uintptr_t regio
 }
 
 
-static void addRegionToZoneEarly(const uint32_t zone, uintptr_t regionStart, const uintptr_t regionEnd) {
-    while (regionEnd > regionStart) {
-        // We obviously don't mark as usable the region occupied by the page frame array
-        if (regionStart >= pfArrayBase && regionStart < pfArrayBase + pfArraySize) {
-            regionStart = ALIGN_UP(pfArrayBase + pfArraySize, MEM_PAGE_SIZE);
-            continue;
-        }
+void removeRegionFromZone(const uint32_t zone, uintptr_t regionStart, uintptr_t regionEnd) {
+    regionStart = ALIGN_UP(regionStart, MEM_PAGE_SIZE);
+    regionEnd = ALIGN_DOWN(regionEnd, MEM_PAGE_SIZE);
 
+    if (regionStart >= regionEnd) return;
+        
+    while (regionEnd > regionStart) {
         const uint64_t pfn = regionStart >> PAGE_SIZE_EXP;
         const size_t pageCount = (regionEnd - regionStart) >> PAGE_SIZE_EXP;
 
-        // As a safeguard
         if (UNLIKELY(!pageCount)) break;
 
-        // A block of order n has a pfn which is a multiple of 2^n
         const uint32_t maxOrderPfn = (!pfn) ? (MAX_ORDER - 1) : __builtin_ctzll(pfn);
         uint32_t order = MIN(MAX_ORDER - 1, MIN(maxOrderPfn, LOG2(pageCount)));
 
-        // A page could overlap with the page frame array, so handle that case
-        while (order &&
-            regionStart < pfArrayBase + pfArraySize &&
-            pfArrayBase < regionStart + PAGE_SIZE(order)) order--;
-
         page_t *page = getPageFromPfn(pfn);
-        freeListPushHead(page, order, zone);
-
-        // Imagine having to update every single physical pages flags.
+        freeListPop(page);
         
-        buddy.zones[zone].pageCount += PAGES_IN_BLOCK(order);
-        regionStart += PAGE_SIZE(order);
+        buddy.zones[zone].pageCount -= PAGES_IN_BLOCK(order);
+        regionStart -= PAGE_SIZE(order);
     }
 }
 
 
 void buddyInit(void) {
-    const uint64_t entryCount = limineMemmapRequest.response->entry_count;
-    struct limine_memmap_entry **memmapEntries = limineMemmapRequest.response->entries;
-
-    // Since entries that are not USABLE or BOOTLOADER_RECLAIMABLE aren't page-aligned and
-    // can overlap, the highest memory address could not be divisible by MEM_PAGE_SIZE.
-    // In that case we just ignore a few bytes because a page is the smallest referenceable unit of memory(in this context, meaning pages)
-    buddy.totalPages = getHighestMemAddr() >> PAGE_SIZE_EXP;
+    /* Since entries that are not USABLE or BOOTLOADER_RECLAIMABLE aren't page-aligned and
+       can overlap, the highest memory address could not be divisible by MEM_PAGE_SIZE.
+       In that case we just ignore a few bytes */
+    buddy.totalPages = highestMemAddr >> PAGE_SIZE_EXP;
     pfArraySizeRaw = buddy.totalPages * sizeof(struct page);
     pfArraySize = ALIGN_UP(pfArraySizeRaw, MEM_PAGE_SIZE);
 
-    // Let's allocate the array
-    for (size_t i = 0; i < entryCount; i++) {
-        if (memmapEntries[i]->type != LIMINE_MEMMAP_USABLE) continue;
-        if (memmapEntries[i]->length < pfArraySize) continue;
-
-        pfArrayBase = memmapEntries[i]->base;
-        pfArray = (page_t *)memset((void *)(pfArrayBase + bootHhdmOffset), 0, pfArraySizeRaw);
-
-        break;
-    }
-
-    ASSERT(pfArray);
+    pfArrayBase = (uintptr_t)bumpAlloc(pfArraySizeRaw, MEM_PAGE_SIZE);
+    pfArray = memset((void *)pfArrayBase, 0, pfArraySizeRaw);
 
     uintptr_t start = 0;
     for (uint32_t i = ZONE_DMA; i < ZONE_COUNT; i++) {
@@ -433,11 +381,15 @@ void buddyInit(void) {
         }
     }
 
-    for (size_t i = 0; i < entryCount; i++) {
-        if (memmapEntries[i]->type != LIMINE_MEMMAP_USABLE) continue;
+    const uintptr_t bumpAllocBase = bumpRegionBase;
+    for (size_t i = 0; i < memmap.entryCount; i++) {
+        if (memmap.start[i].type != MEMMAP_USABLE) continue;
 
-        uintptr_t currAddr = ALIGN_UP(memmapEntries[i]->base, MEM_PAGE_SIZE);
-        const uintptr_t entryEnd = ALIGN_DOWN(memmapEntries[i]->base + memmapEntries[i]->length, MEM_PAGE_SIZE);
+        uintptr_t currAddr = ALIGN_UP(memmap.start[i].base, MEM_PAGE_SIZE);
+        const uintptr_t entryEnd = ALIGN_DOWN(memmap.start[i].base + memmap.start[i].size, MEM_PAGE_SIZE);
+
+        // Skip the memory area occupied by the bump allocator
+        if (bumpAllocBase >= currAddr && currAddr < bumpLastUsedAddr) currAddr = ALIGN_UP(bumpLastUsedAddr, MEM_PAGE_SIZE);
 
         if (currAddr >= entryEnd) continue;
 
@@ -448,16 +400,17 @@ void buddyInit(void) {
             const uintptr_t regionStart = currAddr > zoneLimit ? currAddr : zoneLimit;
             const uintptr_t regionEnd = entryEnd < zoneDef[k].end ? entryEnd : zoneDef[k].end;
 
-            if (regionStart < regionEnd) addRegionToZoneEarly(zoneDef[k].type, regionStart, regionEnd);
+            if (regionStart < regionEnd) addRegionToZone(zoneDef[k].type, regionStart, regionEnd);
 
             zoneLimit = zoneDef[k].end;
         }
     }
 
 
-    kPrintf("\n" KLOG_INFO "%llu KB of memory detected, %llu KB usable\n", getTotalMem() >> 10, totalUsableMemory >> 10);
-    kPrintf("\t | size of kernel = %#llu KB\n", ((uintptr_t)K_MEMORY_END - (uintptr_t)K_MEMORY_START) >> 10);
-    kPrintf("\t | size of page frame array = %#llu KB\n", pfArraySizeRaw >> 10);
+    kPrintf("\n" KLOG_INFO "reclaimed %llu KiB of memory\n", (totalUsableMem - usableMemBeforeReclaim) >> 10);
+    kPrintf(KLOG_INFO "%llu KiB of memory detected, %llu KiB usable\n", totalMem >> 10, totalUsableMem >> 10);
+    kPrintf("\t | size of kernel = %#llu KiB\n", ((uintptr_t)K_MEMORY_END - (uintptr_t)K_MEMORY_START) >> 10);
+    kPrintf("\t | size of page frame array = %#llu KiB\n", pfArraySizeRaw >> 10);
 
     kPrintf("\t > Zones <\n");
     for (uint32_t i = ZONE_DMA; i < ZONE_COUNT; i++) kPrintf("\t | %s: page count = %d\n", buddy.zones[i].name, buddy.zones[i].pageCount);

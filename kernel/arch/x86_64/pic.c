@@ -1,7 +1,6 @@
 
-#include <stdint.h>
-#include <arch/x86_64/include/pic.h>
-#include <arch/x86_64/include/ioPorts.h>
+#include <x86_64/pic.h>
+#include <x86_64/ioPorts.h>
 
 
 // Limine already masked all IRQs

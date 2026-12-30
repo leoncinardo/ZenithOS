@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include <include/utils.h>
+#include <utils.h>
 
 #define MEM_PAGE_SIZE SIZE_4KB
 #define PAGE_SIZE_EXP 12 // 2^12 = 4KB aka page size
@@ -15,15 +15,14 @@
 #define PAGE_FLAGS_VALID (1U << 0)
 #define PAGE_FLAGS_FREE (1U << 1)
 
-#define ZONE_COUNT 3
-
 /* *NOTE: it's important for the buddys logic that zones are defined
 in order of size of memory covered. */
 enum zoneType : uint32_t {
     ZONE_DMA,
     ZONE_DMA32,
-    ZONE_NORMAL
-
+    ZONE_NORMAL,
+    
+    ZONE_COUNT
 };
 
 
